@@ -54,6 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         hotkeys.setHandler(for: .tuckAll) { [weak self] in self?.tuck.toggleAll() }
         hotkeys.setHandler(for: .nextLayout) { [weak self] in self?.nextLayout() }
         hotkeys.setHandler(for: .forgetLayout) { [weak self] in self?.tiler.forgetSnapshot() }
+        hotkeys.setHandler(for: .openTerminal) { TerminalLauncher.openNewWindow() }
         for action in HotkeyAction.snapping {
             hotkeys.setHandler(for: action) { [weak self] in self?.performSnap(action) }
         }

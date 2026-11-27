@@ -17,6 +17,7 @@
 		5C7387787570C537A5F78F51 /* Shortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A1A53869389033B521E1B0A /* Shortcuts.swift */; };
 		AA1CE76C44B83D5A05852FC7 /* Snap.swift in Sources */ = {isa = PBXBuildFile; fileRef = E52A1CD9002224528848EC89 /* Snap.swift */; };
 		F10271C6B467AA7DE6FC6BEA /* SpacesPrefs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95BA9518670FB49F95089C34 /* SpacesPrefs.swift */; };
+		04C7BF93B9192214D4B18A01 /* TerminalLauncher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36534B265DA5D62FFA178D3F /* TerminalLauncher.swift */; };
 		BBDC40E998266785C5696870 /* Tiler.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3CB56D180757FE194AD3283 /* Tiler.swift */; };
 		FF76268588EF7205A9278277 /* TrayEntry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 495FDFAE85982A48516F3374 /* TrayEntry.swift */; };
 		4EC6EA155136F4E058520582 /* Tuck.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6E15BFC9CE7142B2246F75F /* Tuck.swift */; };
@@ -56,6 +57,7 @@
 		0A1A53869389033B521E1B0A /* Shortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shortcuts.swift; sourceTree = "<group>"; };
 		E52A1CD9002224528848EC89 /* Snap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Snap.swift; sourceTree = "<group>"; };
 		95BA9518670FB49F95089C34 /* SpacesPrefs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpacesPrefs.swift; sourceTree = "<group>"; };
+		36534B265DA5D62FFA178D3F /* TerminalLauncher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalLauncher.swift; sourceTree = "<group>"; };
 		E3CB56D180757FE194AD3283 /* Tiler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tiler.swift; sourceTree = "<group>"; };
 		495FDFAE85982A48516F3374 /* TrayEntry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrayEntry.swift; sourceTree = "<group>"; };
 		D6E15BFC9CE7142B2246F75F /* Tuck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tuck.swift; sourceTree = "<group>"; };
@@ -123,6 +125,7 @@
 				0A1A53869389033B521E1B0A /* Shortcuts.swift */,
 				E52A1CD9002224528848EC89 /* Snap.swift */,
 				95BA9518670FB49F95089C34 /* SpacesPrefs.swift */,
+				36534B265DA5D62FFA178D3F /* TerminalLauncher.swift */,
 				E3CB56D180757FE194AD3283 /* Tiler.swift */,
 				495FDFAE85982A48516F3374 /* TrayEntry.swift */,
 				D6E15BFC9CE7142B2246F75F /* Tuck.swift */,
@@ -234,6 +237,7 @@
 				5C7387787570C537A5F78F51 /* Shortcuts.swift in Sources */,
 				AA1CE76C44B83D5A05852FC7 /* Snap.swift in Sources */,
 				F10271C6B467AA7DE6FC6BEA /* SpacesPrefs.swift in Sources */,
+				04C7BF93B9192214D4B18A01 /* TerminalLauncher.swift in Sources */,
 				BBDC40E998266785C5696870 /* Tiler.swift in Sources */,
 				FF76268588EF7205A9278277 /* TrayEntry.swift in Sources */,
 				4EC6EA155136F4E058520582 /* Tuck.swift in Sources */,

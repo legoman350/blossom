@@ -73,11 +73,16 @@ keeps the old one.
 
 | Action | Default |
 | --- | --- |
-| Tile / Restore | ⌃⌥T |
-| Tile Others | ⌃⌥A |
+| Tile / Restore | ⌃⌥A |
+| Tile Others | ⌃⌥Q |
 | Tuck All / Show All | ⌃⌥H |
 | Next Layout | ⌃⌥N |
 | Forget Saved Layout | none |
+| Open Terminal: a new window of your terminal on the current desktop | ⌃⌥T |
+
+**Open Terminal** opens a new window of your terminal (Alacritty unless you pick another in
+Settings → General: Terminal, iTerm2, Ghostty, WezTerm or kitty) on the desktop you're on,
+launching it if needed. It never switches you to a desktop where the terminal already has a window.
 
 Every default uses **⌃⌥**. To use different modifier keys for all of them at once (⌃⌘, ⌥⌘,
 ⌃⌥⌘ or ⌃⌥⇧), change **Modifier keys** at the top of Settings → Hotkeys. Shortcuts you've
@@ -125,8 +130,8 @@ others, or quit the other app.
 
 | Action | Result |
 | --- | --- |
-| **⌃⌥T** | Tile all windows on the current desktop, or restore the saved layout |
-| **⌃⌥A** | Tile Others: keep the focused window where it is and tile the rest beside it. Press again (or ⌃⌥T) to restore |
+| **⌃⌥A** | Tile all windows on the current desktop, or restore the saved layout |
+| **⌃⌥Q** | Tile Others: keep the focused window where it is and tile the rest beside it. Press again (or ⌃⌥A) to restore |
 | Menu → Forget Saved Layout | Drop the saved layout so the next press tiles afresh |
 | Menu → Layout | Grid, Master + Stack (frontmost window gets 60%), or Columns |
 | Settings → Floating windows | Leave floating apps alone (default, others may overlap them), tile around them, or tile them like others |

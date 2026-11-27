@@ -4,7 +4,7 @@
 
 ## What it does
 
-**Tiling (⌃⌥T).** One global hotkey tiles every window on the current desktop into a
+**Tiling (⌃⌥A).** One global hotkey tiles every window on the current desktop into a
 grid. Press again to restore the previous layout. Unlike Mission Control / Exposé, the
 windows are *actually moved*, so the tiled layout is real and the user can keep working in
 it indefinitely. The saved snapshot persists until explicitly cleared, so restore stays
@@ -82,6 +82,7 @@ Sources/
   TuckWindows.swift      Visible / minimized checks, reopen, "new window" request
   TuckSettings.swift     Per-app auto-tuck mode and new-window setting (UserDefaults)
   SpacesPrefs.swift      Reads Dock "All Desktops" bindings; manual app list fallback
+  TerminalLauncher.swift Open Terminal (⌃⌥T): new terminal window on the current desktop
 Tests/
   LayoutEngineTests.swift
 Resources/

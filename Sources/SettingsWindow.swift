@@ -91,6 +91,7 @@ final class SettingsWindowController: NSWindowController {
     private let floatingAppsTab = NSTabViewItem(identifier: "floating")
     private let accessibilityLabel = NSTextField(labelWithString: "")
     private let loginBox = NSButton(checkboxWithTitle: "Open Blossom at login", target: nil, action: nil)
+    private let terminalPopup = NSPopUpButton()
     private let loginNote = SettingsWindowController.helpLabel("")
     private let loginApproveButton = NSButton(title: "Open Login Items Settings…", target: nil, action: nil)
     private let accessibilityButton = NSButton(title: "Open Accessibility Settings…", target: nil, action: nil)
@@ -157,6 +158,7 @@ final class SettingsWindowController: NSWindowController {
         accessibilityLabel.textColor = trusted ? .systemGreen : .systemRed
         accessibilityButton.isHidden = trusted
         refreshLoginItem()
+        refreshTerminalPopup()
     }
 
     /// Reads the login item state fresh every time: the user can change it in System
@@ -175,6 +177,29 @@ final class SettingsWindowController: NSWindowController {
         }
         loginNote.stringValue = error ?? note
         loginNote.textColor = error != nil || state == .needsApproval ? .systemOrange : .secondaryLabelColor
+    }
+
+    /// Installed terminals, plus the current choice even if it's missing, so the setting
+    /// never silently changes.
+    private func refreshTerminalPopup() {
+        terminalPopup.removeAllItems()
+        var choices = TerminalLauncher.installed
+        let current = TerminalLauncher.chosen
+        if !choices.contains(where: { $0.bundleID == current.bundleID }) { choices.insert(current, at: 0) }
+        for terminal in choices {
+            let installed = TerminalLauncher.url(of: terminal) != nil
+            terminalPopup.addItem(withTitle: installed ? terminal.name : "\(terminal.name) (not installed)")
+            terminalPopup.lastItem?.representedObject = terminal.bundleID
+        }
+        terminalPopup.selectItem(at: choices.firstIndex { $0.bundleID == current.bundleID } ?? 0)
+        terminalPopup.target = self
+        terminalPopup.action = #selector(terminalChanged)
+    }
+
+    @objc private func terminalChanged() {
+        guard let id = terminalPopup.selectedItem?.representedObject as? String,
+              let terminal = TerminalLauncher.known.first(where: { $0.bundleID == id }) else { return }
+        TerminalLauncher.chosen = terminal
     }
 
     @objc private func loginToggled() {
@@ -352,6 +377,8 @@ final class SettingsWindowController: NSWindowController {
         loginApproveButton.bezelStyle = .rounded
         let rows: [[NSView]] = [
             [label("Startup:"), loginBox],
+            [label("Terminal:"), terminalPopup],
+            [NSGridCell.emptyContentView, Self.helpLabel("Open Terminal (⌃⌥T by default, see Hotkeys) opens a new window of this app on the current desktop.")],
             [NSGridCell.emptyContentView, loginNote],
             [NSGridCell.emptyContentView, loginApproveButton],
             [label("Accessibility:"), accessibilityLabel],

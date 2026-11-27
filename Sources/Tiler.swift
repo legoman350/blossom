@@ -63,7 +63,7 @@ final class Tiler {
 
     /// The Tile Others hotkey: a strict toggle like `toggle()`. Untiled → leave the focused
     /// window where it is and tile every other window beside it. Tiled (either way) →
-    /// restore. ⌃⌥T and ⌃⌥A restore the same snapshot.
+    /// restore. ⌃⌥A and ⌃⌥Q restore the same snapshot.
     func toggleTileOthers() {
         guard Permissions.isTrusted(prompt: true) else { return }
         if let saved = snapshot {

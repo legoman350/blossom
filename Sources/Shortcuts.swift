@@ -74,6 +74,7 @@ struct Shortcut: Equatable {
 enum HotkeyAction: String, CaseIterable {
     case tile, tileOthers, tuckAll, nextLayout, forgetLayout
     case fillSpace  // grow the focused window into the largest empty space
+    case openTerminal  // new terminal window on this desktop
     // Snap the focused window. Raw values are the persisted keys; don't rename them.
     case snapLeftHalf = "snap.leftHalf", snapRightHalf = "snap.rightHalf"
     case snapTopHalf = "snap.topHalf", snapBottomHalf = "snap.bottomHalf"
@@ -119,6 +120,7 @@ enum HotkeyAction: String, CaseIterable {
         case .nextLayout:   return "Next Layout"
         case .forgetLayout: return "Forget Saved Layout"
         case .fillSpace:    return "Fill Empty Space"
+        case .openTerminal: return "Open Terminal"
         case .snapMaximize:  return "Maximize / Restore"
         case .snapCenter:    return "Center / Restore"
         case .snapThirds:    return "Thirds"
@@ -134,12 +136,13 @@ enum HotkeyAction: String, CaseIterable {
         let base = HotkeyManager.baseModifiers
         func key(_ code: Int, _ name: String, _ mods: UInt32) -> Shortcut { Shortcut(keyCode: UInt32(code), modifiers: mods, key: name) }
         switch self {
-        case .tile:               return key(kVK_ANSI_T, "T", base)
-        case .tileOthers:         return key(kVK_ANSI_A, "A", base)
+        case .tile:               return key(kVK_ANSI_A, "A", base)
+        case .tileOthers:         return key(kVK_ANSI_Q, "Q", base)
         case .tuckAll:            return key(kVK_ANSI_H, "H", base)
         case .nextLayout:         return key(kVK_ANSI_N, "N", base)
         case .forgetLayout:       return nil
         case .fillSpace:          return key(kVK_ANSI_Z, "Z", base)
+        case .openTerminal:       return key(kVK_ANSI_T, "T", base)
         case .snapLeftHalf:       return key(kVK_LeftArrow, "←", base)
         case .snapRightHalf:      return key(kVK_RightArrow, "→", base)
         case .snapTopHalf:        return key(kVK_UpArrow, "↑", base)
