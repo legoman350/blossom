@@ -115,7 +115,7 @@ enum HotkeyAction: String, CaseIterable {
     var title: String {
         switch self {
         case .tile:         return "Tile / Restore"
-        case .tileOthers:   return "Tile Others"
+        case .tileOthers:   return "Tile Others / Restore"
         case .tuckAll:      return "Tuck All / Show All"
         case .nextLayout:   return "Next Layout"
         case .forgetLayout: return "Forget Saved Layout"

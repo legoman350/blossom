@@ -74,7 +74,7 @@ keeps the old one.
 | Action | Default |
 | --- | --- |
 | Tile / Restore | ⌃⌥A |
-| Tile Others | ⌃⌥Q |
+| Tile Others / Restore | ⌃⌥Q |
 | Tuck All / Show All | ⌃⌥H |
 | Next Layout | ⌃⌥N |
 | Forget Saved Layout | none |
