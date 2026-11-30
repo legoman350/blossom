@@ -24,6 +24,7 @@
 		8F5BC7BF73C19B5376CF0680 /* TuckSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF559CC0029F4EAF1CA6E177 /* TuckSettings.swift */; };
 		D8E680E8BF24A6B017A2E851 /* TuckWindows.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5218EE9C488BEC3D434E0122 /* TuckWindows.swift */; };
 		F82F297E028667BBA84353B8 /* WindowEnumerator.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAB2D5FCF66D3F9BB107C095 /* WindowEnumerator.swift */; };
+		D6B683531AABEC26FDFB2E23 /* WindowSwitcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AF6109A3AB67D2137DE23EF /* WindowSwitcher.swift */; };
 		212E8AA70A6D638B51CC2734 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57AE7F2534EE9EC7F513D2C5 /* main.swift */; };
 		88ACEB7D2B5303F8E82A2AE8 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 3367686C7DDF81494F40C969 /* Assets.xcassets */; };
 		628DEAB94EB086014586ED3F /* LayoutEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4EE694338EC4E6A3B59DADC /* LayoutEngine.swift */; };
@@ -64,6 +65,7 @@
 		BF559CC0029F4EAF1CA6E177 /* TuckSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TuckSettings.swift; sourceTree = "<group>"; };
 		5218EE9C488BEC3D434E0122 /* TuckWindows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TuckWindows.swift; sourceTree = "<group>"; };
 		CAB2D5FCF66D3F9BB107C095 /* WindowEnumerator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowEnumerator.swift; sourceTree = "<group>"; };
+		1AF6109A3AB67D2137DE23EF /* WindowSwitcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowSwitcher.swift; sourceTree = "<group>"; };
 		57AE7F2534EE9EC7F513D2C5 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -132,6 +134,7 @@
 				BF559CC0029F4EAF1CA6E177 /* TuckSettings.swift */,
 				5218EE9C488BEC3D434E0122 /* TuckWindows.swift */,
 				CAB2D5FCF66D3F9BB107C095 /* WindowEnumerator.swift */,
+				1AF6109A3AB67D2137DE23EF /* WindowSwitcher.swift */,
 				57AE7F2534EE9EC7F513D2C5 /* main.swift */,
 			);
 			path = Sources;
@@ -244,6 +247,7 @@
 				8F5BC7BF73C19B5376CF0680 /* TuckSettings.swift in Sources */,
 				D8E680E8BF24A6B017A2E851 /* TuckWindows.swift in Sources */,
 				F82F297E028667BBA84353B8 /* WindowEnumerator.swift in Sources */,
+				D6B683531AABEC26FDFB2E23 /* WindowSwitcher.swift in Sources */,
 				212E8AA70A6D638B51CC2734 /* main.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

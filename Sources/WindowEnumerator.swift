@@ -152,6 +152,14 @@ enum AX {
         return frame(of: element) ?? target
     }
 
+    /// The window's title. Read through Accessibility, which Blossom already has; the
+    /// CGWindowList name would need Screen Recording.
+    static func title(of element: AXUIElement) -> String? {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, kAXTitleAttribute as CFString, &value) == .success else { return nil }
+        return value as? String
+    }
+
     /// Moves a window without resizing it. Used to center a window inside its cell.
     @discardableResult
     static func setPosition(_ element: AXUIElement, _ point: CGPoint) -> Bool {

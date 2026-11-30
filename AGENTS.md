@@ -83,6 +83,7 @@ Sources/
   TuckSettings.swift     Per-app auto-tuck mode and new-window setting (UserDefaults)
   SpacesPrefs.swift      Reads Dock "All Desktops" bindings; manual app list fallback
   TerminalLauncher.swift Open Terminal (⌃⌥T): new terminal window on the current desktop
+  WindowSwitcher.swift   Switch Windows (⌥⇥): ⌘⇥-style switcher for this desktop's windows
 Tests/
   LayoutEngineTests.swift
 Resources/
@@ -179,6 +180,11 @@ app freezes the whole tiling operation.
   don't render at all. Three or four floating apps is a comfortable ceiling.
 - A tucked app stays in the Dock, ⌘-Tab and Mission Control. Removing it from those
   needs private APIs.
+- **Carbon hotkeys report presses, never the release of a modifier.** The window switcher
+  needs "⌥ released" to commit, so it polls `NSEvent.modifierFlags` (a plain state read,
+  no event monitor, no Input Monitoring) while it's open.
+- **Raise the window, then activate its app.** Activating first can bring forward the app's
+  last-used window, possibly on another desktop, and switch desktops.
 - The tray refreshes on a 3-second poll: there's no notification for Dock "Assign To"
   changes.
 

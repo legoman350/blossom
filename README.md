@@ -79,12 +79,19 @@ keeps the old one.
 | Next Layout | ⌃⌥N |
 | Forget Saved Layout | none |
 | Open Terminal: a new window of your terminal on the current desktop | ⌃⌥T |
+| Switch Windows / Switch Windows Backwards (this desktop only) | ⌥⇥ / ⌥⇧⇥ |
 
 **Open Terminal** opens a new window of your terminal (Alacritty unless you pick another in
 Settings → General: Terminal, iTerm2, Ghostty, WezTerm or kitty) on the desktop you're on,
 launching it if needed. It never switches you to a desktop where the terminal already has a window.
 
-Every default uses **⌃⌥**. To use different modifier keys for all of them at once (⌃⌘, ⌥⌘,
+**Switch Windows** is ⌘⇥ for windows instead of apps, limited to the desktop you're on. Hold
+⌥ and tap ⇥ to step through this desktop's windows, frontmost first; let go of ⌥ to switch. A
+quick ⌥⇥ jumps to the previous window. ⇧ goes backwards and Esc cancels. Like ⌘⇥, the windows sit in a horizontal row: each shows the
+app icon, the window title and a small map of where the window is. There are no live
+thumbnails: those would need Screen Recording permission.
+
+Every default except the Switch Windows pair uses **⌃⌥**. To use different modifier keys for all of them at once (⌃⌘, ⌥⌘,
 ⌃⌥⌘ or ⌃⌥⇧), change **Modifier keys** at the top of Settings → Hotkeys. Shortcuts you've
 recorded yourself keep their own keys.
 

@@ -4,6 +4,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let tiler = Tiler()
     private let tuck = TuckController()
     private let hotkeys = HotkeyManager()
+    private lazy var switcher = WindowSwitcher { [weak self] in
+        self?.hotkeys.shortcut(for: .switchWindows)?.modifiers ?? HotkeyAction.switchWindows.defaultShortcut?.modifiers ?? 0
+    }
     private var settings: SettingsWindowController?
     private var statusItem: NSStatusItem!
 
@@ -55,6 +58,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         hotkeys.setHandler(for: .nextLayout) { [weak self] in self?.nextLayout() }
         hotkeys.setHandler(for: .forgetLayout) { [weak self] in self?.tiler.forgetSnapshot() }
         hotkeys.setHandler(for: .openTerminal) { TerminalLauncher.openNewWindow() }
+        hotkeys.setHandler(for: .switchWindows) { [weak self] in self?.switcher.step(forward: true) }
+        hotkeys.setHandler(for: .switchWindowsBack) { [weak self] in self?.switcher.step(forward: false) }
         for action in HotkeyAction.snapping {
             hotkeys.setHandler(for: action) { [weak self] in self?.performSnap(action) }
         }

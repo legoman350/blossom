@@ -75,6 +75,7 @@ enum HotkeyAction: String, CaseIterable {
     case tile, tileOthers, tuckAll, nextLayout, forgetLayout
     case fillSpace  // grow the focused window into the largest empty space
     case openTerminal  // new terminal window on this desktop
+    case switchWindows, switchWindowsBack  // ⌘⇥-style switcher for this desktop's windows
     // Snap the focused window. Raw values are the persisted keys; don't rename them.
     case snapLeftHalf = "snap.leftHalf", snapRightHalf = "snap.rightHalf"
     case snapTopHalf = "snap.topHalf", snapBottomHalf = "snap.bottomHalf"
@@ -121,6 +122,8 @@ enum HotkeyAction: String, CaseIterable {
         case .forgetLayout: return "Forget Saved Layout"
         case .fillSpace:    return "Fill Empty Space"
         case .openTerminal: return "Open Terminal"
+        case .switchWindows:     return "Switch Windows"
+        case .switchWindowsBack: return "Switch Windows Backwards"
         case .snapMaximize:  return "Maximize / Restore"
         case .snapCenter:    return "Center / Restore"
         case .snapThirds:    return "Thirds"
@@ -143,6 +146,10 @@ enum HotkeyAction: String, CaseIterable {
         case .forgetLayout:       return nil
         case .fillSpace:          return key(kVK_ANSI_Z, "Z", base)
         case .openTerminal:       return key(kVK_ANSI_T, "T", base)
+        // The exceptions to the shared modifiers: ⌥⇥ mirrors ⌘⇥, one modifier you hold
+        // while tapping Tab, and releasing it picks the window.
+        case .switchWindows:      return key(kVK_Tab, "⇥", UInt32(optionKey))
+        case .switchWindowsBack:  return key(kVK_Tab, "⇥", UInt32(optionKey | shiftKey))
         case .snapLeftHalf:       return key(kVK_LeftArrow, "←", base)
         case .snapRightHalf:      return key(kVK_RightArrow, "→", base)
         case .snapTopHalf:        return key(kVK_UpArrow, "↑", base)
