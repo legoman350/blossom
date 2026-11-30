@@ -152,6 +152,13 @@ others, or quit the other app.
   overlap only when nothing fits.
 - Floating apps (below) are never tiled. By default they're left where they are and other windows may tile underneath them. Choose *Tile Around Them* in Settings to keep the space they use clear.
 
+**Divider handle.** Hover over the border between two windows that touch and it lights up
+with a handle in its middle, like iPad's Split View. Drag it and both windows resize; after
+tiling a grid it moves the whole column or row boundary. Outer edges resize one window, as
+usual. It works for any windows
+on the current desktop that touch (within the gap), whether tiled, snapped or arranged by
+hand, and stops at each window's minimum size. Turn it off in Settings → Tiling.
+
 ## Tuck
 
 ### Setup
