@@ -100,8 +100,11 @@ final class SettingsWindowController: NSWindowController {
         self.hotkeys = hotkeys
         self.tiler = tiler
         self.onChange = onChange
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 480),
-                              styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        // Resizable: the Hotkeys tab outgrows any fixed height as actions are added. Every
+        // tab scrolls, so a short window still reaches everything.
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 560),
+                              styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+        window.contentMinSize = NSSize(width: 640, height: 320)
         window.title = "Blossom Settings"
         window.isReleasedWhenClosed = false
         super.init(window: window)
@@ -121,8 +124,6 @@ final class SettingsWindowController: NSWindowController {
             tabView.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -16),
             tabView.topAnchor.constraint(equalTo: container.topAnchor, constant: 12),
             tabView.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -16),
-            container.widthAnchor.constraint(equalToConstant: 640),
-            container.heightAnchor.constraint(equalToConstant: 480),
         ])
         window.contentView = container
     }
@@ -225,10 +226,13 @@ final class SettingsWindowController: NSWindowController {
         rows += hotkeyRows(HotkeyAction.general, status: hotkeyStatus)
         let defaults = NSButton(title: "Restore Defaults", target: self, action: #selector(restoreDefaults))
         defaults.bezelStyle = .rounded
-        rows.append([NSGridCell.emptyContentView, defaults, NSGridCell.emptyContentView])
+        let footer = NSStackView(views: [defaults, hotkeyStatus])
+        footer.orientation = .vertical
+        footer.alignment = .leading
+        footer.spacing = 6
 
         return page(intro: "Click a shortcut, then press the new keys. A hotkey needs ⌘, ⌃ or ⌥ (F-keys work alone).",
-                    grid: grid(rows), footer: hotkeyStatus)
+                    grid: grid(rows), footer: footer)
     }
 
     private func buildSnappingPage() -> NSView {
@@ -251,7 +255,7 @@ final class SettingsWindowController: NSWindowController {
         footer.alignment = .leading
         footer.spacing = 6
         return page(intro: "Move the window you're working in to part of its screen. The Snap Window menu has the same items. Thirds and Two Thirds move to the next position when pressed again; Top and Bottom Half stretch to full height; Maximize or Center again puts the window back where it was. Restore Defaults on the Hotkeys tab resets these too.",
-                    grid: scrolled(table, height: 270), footer: footer)
+                    grid: table, footer: footer)
     }
 
     @objc private func autoTileOthersToggled() {
@@ -361,7 +365,7 @@ final class SettingsWindowController: NSWindowController {
         table.rowAlignment = .none
         for index in 0..<table.numberOfRows { table.row(at: index).yPlacement = .center }
 
-        return page(intro: intro + " Each app's menu bar icon menu has the same options.", grid: scrolled(table, height: 270),
+        return page(intro: intro + " Each app's menu bar icon menu has the same options.", grid: table,
                     footer: Self.helpLabel("“When switching Spaces” hides the app when you change desktops, unless it's the app you're using."))
     }
 
@@ -393,29 +397,6 @@ final class SettingsWindowController: NSWindowController {
 
     private final class FlippedView: NSView { override var isFlipped: Bool { true } }
 
-    /// Wraps content in a vertical scroll view of fixed height, for lists that can be long.
-    private func scrolled(_ content: NSView, height: CGFloat) -> NSScrollView {
-        let scroll = NSScrollView()
-        scroll.hasVerticalScroller = true
-        scroll.drawsBackground = false
-        scroll.borderType = .noBorder
-        content.translatesAutoresizingMaskIntoConstraints = false
-        let document = FlippedView()
-        document.addSubview(content)
-        NSLayoutConstraint.activate([
-            content.leadingAnchor.constraint(equalTo: document.leadingAnchor),
-            content.topAnchor.constraint(equalTo: document.topAnchor),
-            content.trailingAnchor.constraint(lessThanOrEqualTo: document.trailingAnchor),
-            document.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: 4),
-        ])
-        document.translatesAutoresizingMaskIntoConstraints = false
-        scroll.documentView = document
-        document.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor).isActive = true
-        scroll.heightAnchor.constraint(equalToConstant: height).isActive = true
-        scroll.widthAnchor.constraint(equalToConstant: 560).isActive = true
-        return scroll
-    }
-
     private func tab(_ title: String, _ view: NSView) -> NSTabViewItem {
         let item = NSTabViewItem(identifier: title)
         item.label = title
@@ -423,28 +404,65 @@ final class SettingsWindowController: NSWindowController {
         return item
     }
 
-    /// Optional intro line, the main content, an optional footer, all top-aligned with
-    /// generous insets.
+    /// The layout every tab shares (the Snapping tab's): an intro line at the top, the
+    /// content in a scroll view that takes all the remaining height (scroll bar on the
+    /// right), and a footer pinned to the bottom. Buttons and status lines go in the footer
+    /// so they stay in view however long the content gets.
     private func page(intro: String?, grid content: NSView, footer: NSView?) -> NSView {
-        var views: [NSView] = []
-        if let intro { views.append(Self.helpLabel(intro)) }
-        views.append(content)
-        if let footer { views.append(footer) }
-        let stack = NSStackView(views: views)
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 16
-        stack.edgeInsets = NSEdgeInsets(top: 20, left: 24, bottom: 20, right: 24)
-        stack.setHuggingPriority(.defaultHigh, for: .vertical)
-
         let container = NSView()
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        container.addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: container.leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: container.trailingAnchor),
-            stack.topAnchor.constraint(equalTo: container.topAnchor),
-        ])
+        var constraints: [NSLayoutConstraint] = []
+
+        // Scrolling content. Flipped, so it starts at the top when shorter than the view.
+        let document = FlippedView()
+        document.translatesAutoresizingMaskIntoConstraints = false
+        content.translatesAutoresizingMaskIntoConstraints = false
+        document.addSubview(content)
+        let scroll = NSScrollView()
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        scroll.hasVerticalScroller = true
+        scroll.drawsBackground = false
+        scroll.borderType = .noBorder
+        scroll.documentView = document
+        container.addSubview(scroll)
+        constraints += [
+            content.leadingAnchor.constraint(equalTo: document.leadingAnchor, constant: 16),
+            content.trailingAnchor.constraint(lessThanOrEqualTo: document.trailingAnchor, constant: -16),
+            content.topAnchor.constraint(equalTo: document.topAnchor, constant: 4),
+            document.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: 8),
+            document.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
+            document.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
+            document.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
+            scroll.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 8),
+            scroll.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -8),
+        ]
+
+        if let intro {
+            let label = Self.helpLabel(intro)
+            label.translatesAutoresizingMaskIntoConstraints = false
+            container.addSubview(label)
+            constraints += [
+                label.topAnchor.constraint(equalTo: container.topAnchor, constant: 20),
+                label.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 24),
+                label.trailingAnchor.constraint(lessThanOrEqualTo: container.trailingAnchor, constant: -24),
+                scroll.topAnchor.constraint(equalTo: label.bottomAnchor, constant: 12),
+            ]
+        } else {
+            constraints.append(scroll.topAnchor.constraint(equalTo: container.topAnchor, constant: 16))
+        }
+
+        if let footer {
+            footer.translatesAutoresizingMaskIntoConstraints = false
+            container.addSubview(footer)
+            constraints += [
+                footer.topAnchor.constraint(equalTo: scroll.bottomAnchor, constant: 12),
+                footer.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 24),
+                footer.trailingAnchor.constraint(lessThanOrEqualTo: container.trailingAnchor, constant: -24),
+                footer.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -16),
+            ]
+        } else {
+            constraints.append(scroll.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -12))
+        }
+        NSLayoutConstraint.activate(constraints)
         return container
     }
 
