@@ -4,6 +4,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let tiler = Tiler()
     private let tuck = TuckController()
     private let hotkeys = HotkeyManager()
+    private let linkedResize = LinkedResize()
     private lazy var switcher = WindowSwitcher { [weak self] in
         self?.hotkeys.shortcut(for: .switchWindows)?.modifiers ?? HotkeyAction.switchWindows.defaultShortcut?.modifiers ?? 0
     }
@@ -51,6 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(settingsItem)
         menu.addItem(NSMenuItem(title: "Quit Blossom", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         statusItem.menu = menu
+        linkedResize.start()  // dragging a shared edge resizes both windows
 
         hotkeys.setHandler(for: .tile) { [weak self] in self?.tiler.toggle() }
         hotkeys.setHandler(for: .tileOthers) { [weak self] in self?.tiler.toggleTileOthers() }
@@ -241,7 +243,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func openSettings() {
         if settings == nil {
-            settings = SettingsWindowController(hotkeys: hotkeys, tiler: tiler) { [weak self] in self?.refreshMenu() }
+            settings = SettingsWindowController(hotkeys: hotkeys, tiler: tiler, linkedResize: linkedResize) { [weak self] in self?.refreshMenu() }
         }
         settings?.show()
     }

@@ -274,4 +274,7 @@ enum Geometry {
         let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
         return CGRect(x: rect.minX, y: primaryHeight - rect.maxY, width: rect.width, height: rect.height)
     }
+
+    /// The reverse: the flip is its own inverse.
+    static func cocoaRect(fromAX rect: CGRect) -> CGRect { axRect(fromCocoa: rect) }
 }

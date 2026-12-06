@@ -84,6 +84,8 @@ Sources/
   SpacesPrefs.swift      Reads Dock "All Desktops" bindings; manual app list fallback
   TerminalLauncher.swift Open Terminal (⌃⌥T): new terminal window on the current desktop
   WindowSwitcher.swift   Switch Windows (⌥⇥): ⌘⇥-style switcher for this desktop's windows
+  LinkedResize.swift     Divider handle between touching windows: hover, drag, both resize
+  DividerHandle.swift    The handle itself (Blossom's own small draggable window)
 Tests/
   LayoutEngineTests.swift
 Resources/
@@ -185,6 +187,14 @@ app freezes the whole tiling operation.
   no event monitor, no Input Monitoring) while it's open.
 - **Raise the window, then activate its app.** Activating first can bring forward the app's
   last-used window, possibly on another desktop, and switch desktops.
+- **Linked resize can't hook macOS's own edge drag** without an event tap. Instead, on hover
+  (polling `NSEvent.mouseLocation` at 30 Hz, a state read; no Input Monitoring) Blossom puts
+  its own handle window over the whole border between touching windows; dragging it resizes
+  both. Its strip must not be fully transparent, or clicks fall through to the windows
+  below. Keep the handle up while the button is down over it: `pressedMouseButtons` changes
+  before the click reaches the handle, and hiding then drops the click. Frames come from a
+  cache kept current by AXObserver notifications, refreshed every 1.5 s anyway and right
+  before the handle shows.
 - The tray refreshes on a 3-second poll: there's no notification for Dock "Assign To"
   changes.
 

@@ -477,3 +477,111 @@ enum LayoutEngine {
         return CGRect(x: l, y: t, width: r - l, height: b - t)
     }
 }
+
+// MARK: Divider handle (linked resize)
+
+/// The gap between two windows that sit side by side (a vertical divider) or one above the
+/// other (a horizontal divider). Accessibility coordinates (y grows downward).
+struct SharedEdge: Equatable {
+    let first: Int      // index of the left (or top) window
+    let second: Int     // index of the right (or bottom) window
+    let vertical: Bool  // side by side
+    let strip: CGRect   // the gap along the stretch they share, at least `minWidth` across
+}
+
+/// Which shared edges get a handle, named after the direction you drag it.
+enum SharedEdgeMode: String, CaseIterable {
+    case both, horizontal, vertical, none
+
+    var title: String {
+        switch self {
+        case .both:       return "Both"
+        case .horizontal: return "Horizontal Only (side by side, drag ↔)"
+        case .vertical:   return "Vertical Only (stacked, drag ↕)"
+        case .none:       return "None"
+        }
+    }
+
+    /// `SharedEdge.vertical` is the divider's own orientation: an upright divider sits
+    /// between side-by-side windows and drags horizontally.
+    func allows(_ edge: SharedEdge) -> Bool {
+        switch self {
+        case .both:       return true
+        case .horizontal: return edge.vertical
+        case .vertical:   return !edge.vertical
+        case .none:       return false
+        }
+    }
+}
+
+extension LayoutEngine {
+    /// Every pair of windows that touch: no more than `gap + slack` apart (or overlapping by up
+    /// to `overlap`), sharing at least `minOverlap` of the edge. The slack is generous because
+    /// terminals size to whole character cells and end up short of the frame they were given.
+    static func sharedEdges(_ frames: [CGRect], gap: CGFloat, slack: CGFloat = 24, overlap: CGFloat = 8,
+                            minOverlap: CGFloat = 40, minWidth: CGFloat = 10) -> [SharedEdge] {
+        var result: [SharedEdge] = []
+        for i in frames.indices {
+            for j in frames.indices where j != i {
+                let a = frames[i], b = frames[j]
+                // b to the right of a
+                let dx = b.minX - a.maxX
+                let top = max(a.minY, b.minY), bottom = min(a.maxY, b.maxY)
+                if dx >= -overlap, dx <= gap + slack, bottom - top >= minOverlap {
+                    let mid = (a.maxX + b.minX) / 2, width = max(abs(dx), minWidth)
+                    result.append(SharedEdge(first: i, second: j, vertical: true,
+                                             strip: CGRect(x: mid - width / 2, y: top, width: width, height: bottom - top)))
+                }
+                // b below a
+                let dy = b.minY - a.maxY
+                let left = max(a.minX, b.minX), right = min(a.maxX, b.maxX)
+                if dy >= -overlap, dy <= gap + slack, right - left >= minOverlap {
+                    let mid = (a.maxY + b.minY) / 2, height = max(abs(dy), minWidth)
+                    result.append(SharedEdge(first: i, second: j, vertical: false,
+                                             strip: CGRect(x: left, y: mid - height / 2, width: right - left, height: height)))
+                }
+            }
+        }
+        return result
+    }
+
+    /// All windows on either side of the divider line `edge` lies on: every shared edge of the
+    /// same orientation whose windows' facing edges line up with this one (within 6 pt). After
+    /// tiling a grid, dragging one divider moves the whole column or row boundary.
+    static func line(of edge: SharedEdge, in frames: [CGRect], shared: [SharedEdge]) -> (before: [Int], after: [Int]) {
+        func near(_ a: CGFloat, _ b: CGFloat) -> Bool { abs(a - b) <= 6 }  // character-cell rounding
+        var before: [Int] = [], after: [Int] = []
+        for other in shared where other.vertical == edge.vertical {
+            let aligned = edge.vertical
+                ? near(frames[other.first].maxX, frames[edge.first].maxX) && near(frames[other.second].minX, frames[edge.second].minX)
+                : near(frames[other.first].maxY, frames[edge.first].maxY) && near(frames[other.second].minY, frames[edge.second].minY)
+            guard aligned else { continue }
+            if !before.contains(other.first) { before.append(other.first) }
+            if !after.contains(other.second) { after.append(other.second) }
+        }
+        return (before, after)
+    }
+
+    /// Moves a divider by `delta` (x for a vertical one, y for a horizontal one): windows
+    /// before it grow or shrink at their far edge, windows after it at their near edge.
+    /// Clamped so no window gets smaller than its minimum size.
+    static func moveDivider(before: [(frame: CGRect, minSize: CGSize)], after: [(frame: CGRect, minSize: CGSize)],
+                            vertical: Bool, delta: CGFloat) -> (delta: CGFloat, before: [CGRect], after: [CGRect]) {
+        func length(_ r: CGRect) -> CGFloat { vertical ? r.width : r.height }
+        func minimum(_ s: CGSize) -> CGFloat { vertical ? s.width : s.height }
+        let lowest = before.map { minimum($0.minSize) - length($0.frame) }.max() ?? -.infinity
+        let highest = after.map { length($0.frame) - minimum($0.minSize) }.min() ?? .infinity
+        let d = lowest > highest ? 0 : min(max(delta, lowest), highest)
+        let b = before.map { item -> CGRect in
+            var r = item.frame
+            if vertical { r.size.width += d } else { r.size.height += d }
+            return r
+        }
+        let a = after.map { item -> CGRect in
+            var r = item.frame
+            if vertical { r.origin.x += d; r.size.width -= d } else { r.origin.y += d; r.size.height -= d }
+            return r
+        }
+        return (d, b, a)
+    }
+}

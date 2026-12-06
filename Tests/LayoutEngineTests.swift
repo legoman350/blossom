@@ -334,6 +334,41 @@ struct LayoutEngineTests {
         check(LayoutEngine.frames(count: 4, in: CGRect(x: 0, y: 0, width: 20, height: 20), gap: 30).isEmpty,
               "oversized gap should produce no frames")
 
+        // Divider handle
+        let leftWin = CGRect(x: 8, y: 33, width: 708, height: 859)
+        let rightWin = CGRect(x: 724, y: 33, width: 708, height: 859)
+        let pair = LayoutEngine.sharedEdges([leftWin, rightWin], gap: gap)
+        check(pair.count == 1 && pair[0].first == 0 && pair[0].second == 1 && pair[0].vertical,
+              "divider: side-by-side windows share a vertical edge, got \(pair)")
+        check(pair.first?.strip == CGRect(x: 715, y: 33, width: 10, height: 859), "divider: strip covers the gap, got \(String(describing: pair.first?.strip))")
+        check(LayoutEngine.sharedEdges([leftWin, rightWin.offsetBy(dx: 100, dy: 0)], gap: gap).isEmpty, "divider: too far apart")
+        check(LayoutEngine.sharedEdges([leftWin, rightWin.offsetBy(dx: 18, dy: 0)], gap: gap).count == 1, "divider: terminal-sized gap still counts")
+        check(LayoutEngine.sharedEdges([leftWin, CGRect(x: 724, y: 880, width: 300, height: 100)], gap: gap).isEmpty, "divider: needs overlap")
+
+        // 2×2 grid: the left/right divider moves the whole column boundary.
+        let grid4 = LayoutEngine.frames(count: 4, in: area, gap: gap)
+        let shared4 = LayoutEngine.sharedEdges(grid4, gap: gap)
+        check(shared4.count == 4, "divider: a 2×2 grid has 4 shared edges, got \(shared4.count)")
+        if let firstVertical = shared4.first(where: \.vertical) {
+            let line = LayoutEngine.line(of: firstVertical, in: grid4, shared: shared4)
+            check(line.before.count == 2 && line.after.count == 2, "divider: column boundary moves 2 + 2 windows, got \(line)")
+        }
+
+        // Modes are named after the drag direction: 2 side-by-side and 2 stacked borders in a 2×2.
+        check(SharedEdgeMode.allCases.map { mode in shared4.filter(mode.allows).count } == [4, 2, 2, 0], "divider: modes filter edges")
+        check(SharedEdgeMode.horizontal.allows(pair[0]) && !SharedEdgeMode.vertical.allows(pair[0]), "divider: side by side is horizontal")
+
+        let moved = LayoutEngine.moveDivider(before: [(leftWin, CGSize(width: 100, height: 100))],
+                                             after: [(rightWin, CGSize(width: 100, height: 100))], vertical: true, delta: 100)
+        check(moved.delta == 100 && moved.before == [CGRect(x: 8, y: 33, width: 808, height: 859)]
+              && moved.after == [CGRect(x: 824, y: 33, width: 608, height: 859)], "divider: both windows resize, got \(moved)")
+        let clampedMove = LayoutEngine.moveDivider(before: [(leftWin, .zero)], after: [(rightWin, CGSize(width: 600, height: 0))],
+                                                   vertical: true, delta: 300)
+        check(clampedMove.delta == 108 && clampedMove.after.first?.width == 600, "divider: clamped to the minimum, got \(clampedMove)")
+        let up = LayoutEngine.moveDivider(before: [(CGRect(x: 0, y: 0, width: 100, height: 400), .zero)],
+                                          after: [(CGRect(x: 0, y: 408, width: 100, height: 400), .zero)], vertical: false, delta: -50)
+        check(up.before.first?.height == 350 && up.after.first?.minY == 358 && up.after.first?.height == 450, "divider: horizontal divider, got \(up)")
+
         if failures == 0 {
             print("LayoutEngine: all tests passed")
             exit(0)
