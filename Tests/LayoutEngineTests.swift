@@ -330,6 +330,80 @@ struct LayoutEngineTests {
                   == LayoutEngine.frames(for: tall, in: wideArea, style: .grid, gap: gap), "smart columns: falls back to the grid")
         }
 
+        // Settle
+        do {
+            func settle(_ frames: [CGRect], mins: [CGSize] = [], in a: CGRect? = nil) -> [CGRect] {
+                let items = frames.indices.map { LayoutItem(minSize: $0 < mins.count ? mins[$0] : .zero, current: frames[$0]) }
+                return LayoutEngine.frames(for: items, in: a ?? area, style: .settle, gap: gap)
+            }
+            func covers(_ frames: [CGRect], _ name: String) {
+                check(noOverlaps(frames), "settle: \(name) overlaps, got \(frames)")
+                check(frames.allSatisfy { inner.contains($0) }, "settle: \(name) leaves the area, got \(frames)")
+                // Each cut loses one gap strip at most as long as the area is wide.
+                let total = frames.reduce(0) { $0 + $1.width * $1.height }
+                check(total >= inner.width * inner.height - CGFloat(frames.count - 1) * gap * inner.width, "settle: \(name) leaves a hole")
+            }
+            func near(_ a: CGRect, _ b: CGRect, _ t: CGFloat) -> Bool {
+                abs(a.minX - b.minX) <= t && abs(a.maxX - b.maxX) <= t && abs(a.minY - b.minY) <= t && abs(a.maxY - b.maxY) <= t
+            }
+
+            check(settle([CGRect(x: 300, y: 200, width: 400, height: 300)]) == [inner], "settle: one window fills the area")
+
+            // Already tiled, any layout: nothing moves.
+            for style in LayoutStyle.allCases where style != .settle {
+                for n in 1...8 {
+                    let tiled = LayoutEngine.frames(count: n, in: area, style: style, gap: gap)
+                    let again = settle(tiled)
+                    check(zip(tiled, again).allSatisfy { near($0, $1, 2) }, "settle: \(style) n=\(n) should stay put")
+                }
+            }
+
+            // Nudged: every window ends up close to where it was, whatever the window order.
+            let jitter: [(CGFloat, CGFloat)] = [(9, -7), (-12, 10), (6, 12), (-8, -11), (11, 5), (-5, 8), (7, -9), (-10, 6)]
+            for style in [LayoutStyle.grid, .masterStack, .smartColumns] {
+                for n in 2...6 {
+                    let tiled = Array(LayoutEngine.frames(count: n, in: area, style: style, gap: gap).reversed())
+                    let messy = tiled.enumerated().map { $1.offsetBy(dx: jitter[$0].0, dy: jitter[$0].1).insetBy(dx: 4, dy: 3) }
+                    let result = settle(messy)
+                    covers(result, "\(style) n=\(n) nudged")
+                    check(zip(tiled, result).allSatisfy { near($0, $1, 30) }, "settle: \(style) n=\(n) nudged moved too far")
+                }
+            }
+
+            // Proportions survive: a 70/30 split stays 70/30.
+            let uneven = settle([CGRect(x: 20, y: 60, width: 970, height: 800), CGRect(x: 1010, y: 40, width: 400, height: 820)])
+            covers(uneven, "70/30")
+            check(abs(uneven[0].width / inner.width - 0.69) < 0.03, "settle: keeps 70/30, got \(uneven)")
+
+            // A closed window's space goes to its neighbors.
+            let grid4 = LayoutEngine.frames(count: 4, in: area, gap: gap)
+            let closed = settle(Array(grid4.prefix(3)))
+            covers(closed, "after closing one of four")
+
+            // A roughly 2×2 arrangement comes out as a straight cross.
+            let cross = settle([grid4[0], grid4[1].insetBy(dx: 0, dy: 8), grid4[2], grid4[3].offsetBy(dx: 0, dy: 9)])
+            check(cross[0].maxY == cross[1].maxY && cross[0].maxX == cross[2].maxX, "settle: 2×2 lines up, got \(cross)")
+
+            // A pile: tiled evenly, no slivers.
+            for n in 2...8 {
+                let pile = settle(Array(repeating: inner, count: n))
+                covers(pile, "pile of \(n)")
+                let sizes = pile.map { $0.width * $0.height }
+                check(sizes.max()! / sizes.min()! < 2.2, "settle: pile of \(n) is uneven, got \(pile)")
+                check(pile.allSatisfy { $0.width >= 250 && $0.height >= 180 }, "settle: pile of \(n) has slivers, got \(pile)")
+            }
+
+            // Minimum sizes push the border; windows outside the area are brought in.
+            let halves = LayoutEngine.frames(count: 2, in: area, gap: gap)
+            let pushed = settle(halves, mins: [.zero, CGSize(width: 900, height: 0)])
+            check(pushed[1].width >= 899 && noOverlaps(pushed), "settle: honors minimums, got \(pushed)")
+            covers(settle([CGRect(x: -500, y: 100, width: 700, height: 500), CGRect(x: 1300, y: 600, width: 900, height: 700)]), "off-screen windows")
+
+            let start = Date()
+            _ = settle((0..<8).map { CGRect(x: CGFloat($0) * 90, y: 30 + CGFloat(($0 * 5) % 8) * 60, width: 600, height: 400) })
+            print("LayoutEngine: settling 8 windows took \(Int(Date().timeIntervalSince(start) * 1000)) ms")
+        }
+
         // A gap larger than the area leaves no room: produce nothing rather than negative sizes.
         check(LayoutEngine.frames(count: 4, in: CGRect(x: 0, y: 0, width: 20, height: 20), gap: 30).isEmpty,
               "oversized gap should produce no frames")

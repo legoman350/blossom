@@ -202,7 +202,9 @@ app freezes the whole tiling operation.
 
 - **Strict toggle.** Hotkey tiles; hotkey again restores. If the user hand-moves a window
   while tiled, restore still restores — do not try to be clever. Provide a separate
-  "forget snapshot" menu command instead.
+  "forget snapshot" menu command instead. **Exception: the Settle layout**, where a press
+  after a window was moved, resized, opened or closed settles again (keeping the original
+  snapshot) and only a press with nothing changed restores. The user asked for this.
 - **All windows, not one per app.** Exposé-like.
 - **Windows that closed while tiled** are skipped on restore, silently.
 - **Windows that opened while tiled** have no saved frame; leave them alone on restore.
@@ -241,8 +243,10 @@ restore work. From phase 2, minimum-size reflow and the layout styles are implem
 The styles are Grid, Master + Stack (the frontmost window gets 60%), Columns and Smart
 Columns, chosen from the Layout submenu or Settings. Smart Columns sets up 3 columns on
 screens wider than 16:9 and 2 otherwise (judged by the full screen, not `visibleFrame`), then
-splits them top/bottom from the right; when all are split it adds columns, never a third row. Changing style while tiled re-tiles and keeps the original
-snapshot. Still open: multiple displays, configurable gap, per-app exclusion.
+splits them top/bottom from the right; when all are split it adds columns, never a third row.
+Settle (`Settler` in LayoutEngine) picks the tree of left/right and top/bottom cuts that moves
+window edges the least from where they are. Changing style while tiled re-tiles and keeps the
+original snapshot. Still open: multiple displays, configurable gap, per-app exclusion.
 
 ## Prior art — read before writing the layout math
 

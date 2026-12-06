@@ -19,6 +19,9 @@ enum LayoutStyle: String, CaseIterable {
     /// Columns first (3 on an ultrawide, otherwise 2), then columns split into top and
     /// bottom, rightmost first. Never more than two windows in a column.
     case smartColumns
+    /// Tidies up the arrangement the windows already have: each stays as close as possible
+    /// to where it is, at about the size it is.
+    case settle
 
     var title: String {
         switch self {
@@ -26,6 +29,7 @@ enum LayoutStyle: String, CaseIterable {
         case .masterStack: return "Master + Stack"
         case .columns:     return "Columns"
         case .smartColumns: return "Smart Columns"
+        case .settle:      return "Settle"
         }
     }
 }
@@ -113,6 +117,8 @@ struct LayoutItem: Equatable {
     /// Set when the window can't be resized: it gets a cell at least this big and is
     /// centered in it at exactly this size.
     var fixedSize: CGSize? = nil
+    /// Where the window is now. Only `.settle` uses it.
+    var current: CGRect? = nil
 }
 
 enum LayoutEngine {
@@ -159,6 +165,11 @@ enum LayoutEngine {
             let major = majorColumns(areaWidth: area.width, screen: screen ?? area.size)
             // Minimum sizes don't fit this shape: let the grid look for one that does.
             return smartColumns(items, major: major, inner: inner, gap: gap)?.frames ?? frames(for: items, in: area, gap: rawGap)
+        case .settle:
+            let gap = max(0, rawGap)
+            let inner = area.insetBy(dx: gap, dy: gap)
+            guard !items.isEmpty, !inner.isNull, inner.width > 0, inner.height > 0 else { return [] }
+            return Settler(items, inner: inner, gap: gap).frames() ?? frames(for: items, in: area, gap: rawGap)
         }
     }
 
@@ -465,16 +476,191 @@ enum LayoutEngine {
         return mins.map { max($0, level) }
     }
 
-    private static func centered(_ size: CGSize, in cell: CGRect) -> CGRect {
+    fileprivate static func centered(_ size: CGSize, in cell: CGRect) -> CGRect {
         let x = cell.midX - size.width / 2, y = cell.midY - size.height / 2
         return snapped(left: x, top: y, right: x + size.width, bottom: y + size.height)
     }
 
     /// Round each edge rather than origin and size separately, so neighboring cells keep
     /// an exact gap between them instead of drifting by a pixel.
-    private static func snapped(left: CGFloat, top: CGFloat, right: CGFloat, bottom: CGFloat) -> CGRect {
+    fileprivate static func snapped(left: CGFloat, top: CGFloat, right: CGFloat, bottom: CGFloat) -> CGRect {
         let l = left.rounded(), t = top.rounded(), r = right.rounded(), b = bottom.rounded()
         return CGRect(x: l, y: t, width: r - l, height: b - t)
+    }
+}
+
+// MARK: Settle
+
+/// Finds the tiling closest to where the windows already are.
+///
+/// A tiling is a tree of cuts: the area is cut left/right or top/bottom, then each part is
+/// cut again until every part holds one window. Windows are assigned to a side by the order
+/// of their centers, so nothing changes places. Two steps:
+/// 1. Try every such tree and keep the one that moves window edges the least. With at most
+///    8 windows that's tens of thousands of small steps, which is quick.
+/// 2. Lay that tree out for real, giving every part the room its minimum sizes need.
+private struct Settler {
+    private indirect enum Tree {
+        case window(Int)
+        case cut(sideBySide: Bool, Tree, Tree)
+    }
+
+    let items: [LayoutItem]
+    let inner: CGRect
+    let gap: CGFloat
+    private let current: [CGRect]
+    private let mins: [CGSize]
+    private let pile: CGFloat
+
+    init(_ items: [LayoutItem], inner: CGRect, gap: CGFloat) {
+        self.items = items
+        self.inner = inner
+        self.gap = gap
+        // Pull windows that hang outside the area back in, so they're compared fairly.
+        let current = items.map { item -> CGRect in
+            let f = item.current ?? inner
+            let w = min(f.width, inner.width), h = min(f.height, inner.height)
+            return CGRect(x: min(max(f.minX, inner.minX), inner.maxX - w),
+                          y: min(max(f.minY, inner.minY), inner.maxY - h), width: w, height: h)
+        }
+        self.current = current
+        // A floor for windows with no known minimum, so none ends up a sliver. Small enough
+        // that the floors alone always fit.
+        let n = CGFloat(items.count)
+        let floor = CGSize(width: min(200, inner.width / (2 * n)), height: min(120, inner.height / (2 * n)))
+        mins = items.map { CGSize(width: max(floor.width, $0.fixedSize?.width ?? $0.minSize.width),
+                                  height: max(floor.height, $0.fixedSize?.height ?? $0.minSize.height)) }
+        // How piled up the windows are: 0 = side by side, 1 = all on top of each other. A pile
+        // has no arrangement to keep, and "move edges the least" would turn it into slivers,
+        // so there the shape of the cells counts for more.
+        var pile: CGFloat = 0
+        for i in current.indices {
+            pile += current.indices.filter { $0 != i }.map { j -> CGFloat in
+                let o = current[i].intersection(current[j])
+                let smaller = min(current[i].width * current[i].height, current[j].width * current[j].height)
+                return o.isNull || smaller <= 0 ? 0 : o.width * o.height / smaller
+            }.max() ?? 0
+        }
+        self.pile = pile / n
+    }
+
+    /// nil if the minimum sizes don't fit the best arrangement.
+    func frames() -> [CGRect]? {
+        let tree = best(Array(items.indices), in: inner).tree
+        var result = Array(repeating: CGRect.zero, count: items.count)
+        var used: (x: [CGFloat], y: [CGFloat]) = ([], [])
+        return place(tree, in: inner, used: &used, into: &result) ? result : nil
+    }
+
+    // MARK: Step 1: choose the cuts
+
+    private func best(_ group: [Int], in rect: CGRect) -> (cost: CGFloat, tree: Tree) {
+        if group.count == 1 { return (cost(of: group[0], in: rect), .window(group[0])) }
+        var result: (cost: CGFloat, tree: Tree)?
+        for sideBySide in [true, false] {
+            // Ties (windows exactly on top of each other) keep front-to-back order.
+            let sorted = group.sorted {
+                let a = sideBySide ? current[$0].midX : current[$0].midY, b = sideBySide ? current[$1].midX : current[$1].midY
+                return a == b ? $0 < $1 : a < b
+            }
+            for k in 1..<sorted.count {
+                let a = Array(sorted[..<k]), b = Array(sorted[k...])
+                let (ra, rb) = split(rect, at: wantedCut(a, b, in: rect, sideBySide: sideBySide), sideBySide: sideBySide)
+                let left = best(a, in: ra)
+                if let result, left.cost >= result.cost { continue }  // already worse
+                let right = best(b, in: rb)
+                let cost = left.cost + right.cost
+                if result == nil || cost < result!.cost { result = (cost, .cut(sideBySide: sideBySide, left.tree, right.tree)) }
+            }
+        }
+        return result!  // two or more windows always have at least one cut
+    }
+
+    /// How far the window's four edges move, as a share of the area, plus a little for an
+    /// awkward shape and a lot for not fitting.
+    private func cost(of i: Int, in cell: CGRect) -> CGFloat {
+        let f = current[i]
+        let moved = (abs(cell.minX - f.minX) + abs(cell.maxX - f.maxX)) / inner.width
+            + (abs(cell.minY - f.minY) + abs(cell.maxY - f.maxY)) / inner.height
+        let short = max(0, mins[i].width - cell.width) / inner.width + max(0, mins[i].height - cell.height) / inner.height
+        let aspect = abs(log(max(cell.width, 1) / max(cell.height, 1)) - log(LayoutEngine.preferredAspect))
+        return moved + 20 * short + 0.02 * aspect + pile * aspect * aspect  // squared: one sliver is worse than several so-so cells
+    }
+
+    /// Where the windows themselves put the border between two groups: halfway between the
+    /// last edge of one and the first edge of the other. The more the groups overlap, the less
+    /// that means, so it shifts toward sharing the space by number of windows.
+    private func wantedCut(_ a: [Int], _ b: [Int], in rect: CGRect, sideBySide: Bool) -> CGFloat {
+        func low(_ r: CGRect) -> CGFloat { sideBySide ? r.minX : r.minY }
+        func high(_ r: CGRect) -> CGFloat { sideBySide ? r.maxX : r.maxY }
+        let aLow = a.map { low(current[$0]) }.min()!, aHigh = a.map { high(current[$0]) }.max()!
+        let bLow = b.map { low(current[$0]) }.min()!, bHigh = b.map { high(current[$0]) }.max()!
+        let shorter = max(1, min(aHigh - aLow, bHigh - bLow))
+        let overlap = min(1, max(0, min(aHigh, bHigh) - max(aLow, bLow)) / shorter)
+        let even = low(rect) + (high(rect) - low(rect)) * CGFloat(a.count) / CGFloat(a.count + b.count)
+        let cut = (aHigh + bLow) / 2 * (1 - overlap) + even * overlap
+        // Leave each side at least what its neediest window takes.
+        func need(_ g: [Int]) -> CGFloat { g.map { sideBySide ? mins[$0].width : mins[$0].height }.max()! + gap / 2 }
+        return clamp(cut, low(rect) + need(a), high(rect) - need(b))
+    }
+
+    // MARK: Step 2: lay it out
+
+    private func need(_ tree: Tree) -> CGSize {
+        switch tree {
+        case .window(let i): return mins[i]
+        case .cut(let sideBySide, let a, let b):
+            let x = need(a), y = need(b)
+            return sideBySide ? CGSize(width: x.width + gap + y.width, height: max(x.height, y.height))
+                              : CGSize(width: max(x.width, y.width), height: x.height + gap + y.height)
+        }
+    }
+
+    private func windows(_ tree: Tree) -> [Int] {
+        switch tree {
+        case .window(let i): return [i]
+        case .cut(_, let a, let b): return windows(a) + windows(b)
+        }
+    }
+
+    /// Borders this close to one already placed line up with it, so a roughly 2×2
+    /// arrangement comes out as a straight cross.
+    private static let alignWithin: CGFloat = 24
+
+    private func place(_ tree: Tree, in rect: CGRect, used: inout (x: [CGFloat], y: [CGFloat]), into result: inout [CGRect]) -> Bool {
+        let needed = need(tree)
+        guard needed.width <= rect.width + 1, needed.height <= rect.height + 1 else { return false }
+        switch tree {
+        case .window(let i):
+            let cell = LayoutEngine.snapped(left: rect.minX, top: rect.minY, right: rect.maxX, bottom: rect.maxY)
+            result[i] = items[i].fixedSize.map { LayoutEngine.centered($0, in: cell) } ?? cell
+            return true
+        case .cut(let sideBySide, let a, let b):
+            var cut = wantedCut(windows(a), windows(b), in: rect, sideBySide: sideBySide)
+            let others = sideBySide ? used.x : used.y
+            if let near = others.min(by: { abs($0 - cut) < abs($1 - cut) }), abs(near - cut) <= Self.alignWithin { cut = near }
+            let x = need(a), y = need(b)
+            cut = sideBySide ? clamp(cut, rect.minX + x.width + gap / 2, rect.maxX - y.width - gap / 2)
+                             : clamp(cut, rect.minY + x.height + gap / 2, rect.maxY - y.height - gap / 2)
+            cut = cut.rounded()
+            if sideBySide { used.x.append(cut) } else { used.y.append(cut) }
+            let (ra, rb) = split(rect, at: cut, sideBySide: sideBySide)
+            return place(a, in: ra, used: &used, into: &result) && place(b, in: rb, used: &used, into: &result)
+        }
+    }
+
+    private func split(_ r: CGRect, at cut: CGFloat, sideBySide: Bool) -> (CGRect, CGRect) {
+        let end = cut - gap / 2, start = cut + gap / 2
+        return sideBySide
+            ? (CGRect(x: r.minX, y: r.minY, width: max(0, end - r.minX), height: r.height),
+               CGRect(x: start, y: r.minY, width: max(0, r.maxX - start), height: r.height))
+            : (CGRect(x: r.minX, y: r.minY, width: r.width, height: max(0, end - r.minY)),
+               CGRect(x: r.minX, y: start, width: r.width, height: max(0, r.maxY - start)))
+    }
+
+    /// Halfway if the limits cross, meaning both sides can't have what they need.
+    private func clamp(_ v: CGFloat, _ low: CGFloat, _ high: CGFloat) -> CGFloat {
+        low > high ? (low + high) / 2 : min(max(v, low), high)
     }
 }
 

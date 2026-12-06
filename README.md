@@ -133,14 +133,14 @@ others, or quit the other app.
 
 ## Tiling
 
-![The four tiling layouts: Grid, Master + Stack, Columns, Smart Columns](docs/images/layouts.png)
+![Four of the tiling layouts: Grid, Master + Stack, Columns, Smart Columns](docs/images/layouts.png)
 
 | Action | Result |
 | --- | --- |
 | **⌃⌥A** | Tile all windows on the current desktop, or restore the saved layout |
 | **⌃⌥Q** | Tile Others: keep the focused window where it is and tile the rest beside it. Press again (or ⌃⌥A) to restore |
 | Menu → Forget Saved Layout | Drop the saved layout so the next press tiles afresh |
-| Menu → Layout | Grid, Master + Stack (frontmost window gets 60%), Columns, or Smart Columns |
+| Menu → Layout | Grid, Master + Stack (frontmost window gets 60%), Columns, Smart Columns, or Settle |
 | Settings → Floating windows | Leave floating apps alone (default, others may overlap them), tile around them, or tile them like others |
 
 - One window fills the screen, two split it in half, and more use a near-square grid.
@@ -148,6 +148,11 @@ others, or quit the other app.
   otherwise 2. Extra windows split the columns into top and bottom, starting from the right,
   so the frontmost window keeps its full height longest. When every column is split, it adds
   a column. If minimum sizes don't fit, it uses Grid.
+- **Settle** tidies up the arrangement you already have instead of using a fixed pattern.
+  Each window stays as close as possible to where it is, at about its current size; overlaps
+  and holes are removed. Windows piled on top of each other share the space. With Settle, a
+  press after you move, resize, open or close a window settles again; a press with nothing
+  changed restores the original layout.
 - At most 8 windows are tiled; any beyond that are left alone.
 - Works on the display holding the focused window.
 - Full-screen windows are skipped. Windows that can't be resized are placed at their own

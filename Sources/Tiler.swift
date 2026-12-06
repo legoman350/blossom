@@ -5,6 +5,8 @@ import ApplicationServices
 /// no snapshot → tile and save one; snapshot → restore it and drop it.
 /// The snapshot stays until restored or explicitly forgotten. If the user hand-moves
 /// windows while tiled, restore still puts them back. That's deliberate.
+/// The exception is the Settle layout: there a press after something changed settles again,
+/// and only a press with nothing changed restores.
 final class Tiler {
     private static let gapKey = "tileGap"
     static let gapRange: ClosedRange<CGFloat> = 0...12
@@ -28,6 +30,45 @@ final class Tiler {
     private var snapshot: [(element: AXUIElement, frame: CGRect)]?
 
     var hasSnapshot: Bool { snapshot != nil }
+
+    /// Settle only: every window that was on the screen after the last tile, and where it
+    /// ended up (read back, not asked for). Tells "still settled" from "something changed".
+    private var settled: [(element: AXUIElement, frame: CGRect)] = []
+
+    /// Moves smaller than this don't count as a change: some apps adjust their own size a
+    /// little after being resized.
+    private static let settledTolerance: CGFloat = 10
+
+    /// Whether the next press of either tiling hotkey restores (rather than tiles).
+    var willRestore: Bool { snapshot != nil && !(style == .settle && changedSinceSettling()) }
+
+    /// Was a window opened, closed, moved or resized since the last settle?
+    private func changedSinceSettling() -> Bool {
+        guard let screen = focusedScreen() else { return false }
+        let now = nonFloatingWindows(on: screen)
+        guard now.count == settled.count else { return true }
+        let t = Self.settledTolerance
+        return !now.allSatisfy { window in
+            settled.contains {
+                CFEqual($0.element, window.element)
+                    && abs($0.frame.minX - window.frame.minX) <= t && abs($0.frame.maxX - window.frame.maxX) <= t
+                    && abs($0.frame.minY - window.frame.minY) <= t && abs($0.frame.maxY - window.frame.maxY) <= t
+            }
+        }
+    }
+
+    private func windows(on screen: NSScreen) -> [TileableWindow] {
+        let rect = Geometry.axRect(fromCocoa: screen.frame)
+        return WindowEnumerator.tileableWindows().filter { rect.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }
+    }
+
+    /// Lowercased bundle IDs of the apps tiling treats as floating.
+    private var floatingIDs: Set<String> { floatMode == .tileNormally ? [] : Set(SpacesPrefs.floatingBundleIDs()) }
+
+    private func nonFloatingWindows(on screen: NSScreen) -> [TileableWindow] {
+        let floating = floatingIDs
+        return windows(on: screen).filter { !($0.bundleID.map { floating.contains($0.lowercased()) } ?? false) }
+    }
 
     private static let styleKey = "layoutStyle"
     private static let floatModeKey = "floatMode"
@@ -66,9 +107,10 @@ final class Tiler {
     /// restore. ⌃⌥A and ⌃⌥Q restore the same snapshot.
     func toggleTileOthers() {
         guard Permissions.isTrusted(prompt: true) else { return }
-        if let saved = snapshot {
+        if let saved = snapshot, willRestore {
             restore(saved)
             snapshot = nil
+            settled = []
             lastTileAroundFocused = false
         } else {
             tile(aroundFocused: true)
@@ -98,9 +140,10 @@ final class Tiler {
 
     func toggle() {
         guard Permissions.isTrusted(prompt: true) else { return }
-        if let saved = snapshot {
+        if let saved = snapshot, willRestore {
             restore(saved)
             snapshot = nil
+            settled = []
             lastTileAroundFocused = false
         } else {
             tile(aroundFocused: false)
@@ -109,6 +152,7 @@ final class Tiler {
 
     func forgetSnapshot() {
         snapshot = nil
+        settled = []
     }
 
     private func tile(aroundFocused: Bool) {
@@ -125,12 +169,11 @@ final class Tiler {
 
         // Phase 1: only the display with keyboard focus. Windows are frontmost first, so if
         // there are more than the cap, the ones buried at the back are left alone.
-        let onScreen = WindowEnumerator.tileableWindows()
-            .filter { screenRect.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }
+        let onScreen = windows(on: screen)
 
         // Floating windows are pulled out before the cap, so they don't use up any of the
         // 8 slots. They never enter the snapshot, so restore never moves them either.
-        let floatingIDs = floatMode == .tileNormally ? [] : SpacesPrefs.floatingBundleIDs()  // lowercased
+        let floatingIDs = self.floatingIDs
         let isFloating = { (w: TileableWindow) in w.bundleID.map { floatingIDs.contains($0.lowercased()) } ?? false }
         let isFocused = { (w: TileableWindow) in focused.map { CFEqual($0, w.element) } ?? false }
         let windows = Array(onScreen.filter { !isFloating($0) && !isFocused($0) }.prefix(LayoutEngine.maxWindows))
@@ -171,7 +214,8 @@ final class Tiler {
         // size if it can't be resized at all.
         var items = windows.map { window in
             LayoutItem(minSize: MinSizeCache.minSize(for: window.bundleID),
-                       fixedSize: window.canResize ? nil : window.frame.size)
+                       fixedSize: window.canResize ? nil : window.frame.size,
+                       current: window.frame)
         }
         var targets = LayoutEngine.frames(for: items, in: area, style: style, gap: Self.gap, screen: screenRect.size)
         var actual = [CGRect?](repeating: nil, count: windows.count)
@@ -231,6 +275,9 @@ final class Tiler {
         } else {
             snapshot = saved
         }
+        // Read from the windows we already have, not a fresh enumeration: just after a move the
+        // window server's list lags behind Accessibility and windows would fail to match up.
+        settled = style == .settle ? onScreen.filter { !isFloating($0) }.map { ($0.element, AX.frame(of: $0.element) ?? $0.frame) } : []
     }
 
     /// If the window came back more than 2px larger than asked in either dimension, the

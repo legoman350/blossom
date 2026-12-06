@@ -77,10 +77,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func refreshMenu() {
-        let tiled = tiler.hasSnapshot
-        toggleItem.attributedTitle = titled(tiled ? "Restore Layout" : "Tile Windows", .tile)
+        let tiled = tiler.hasSnapshot, restores = tiler.willRestore  // differ in Settle after a change
+        toggleItem.attributedTitle = titled(restores ? "Restore Layout" : "Tile Windows", .tile)
         tileOthersItem.attributedTitle = titled("Tile Others", .tileOthers)
-        tileOthersItem.isHidden = tiled  // while tiled, "Restore Layout" above covers both keys
+        tileOthersItem.isHidden = restores  // when it would restore, "Restore Layout" above covers both keys
         forgetItem.attributedTitle = titled("Forget Saved Layout", .forgetLayout)
         forgetItem.isHidden = !tiled  // only meaningful while tiled
         rebuildLayoutMenu()
