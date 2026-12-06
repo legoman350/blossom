@@ -319,7 +319,7 @@ final class SettingsWindowController: NSWindowController {
 
         let rows: [[NSView]] = [
             [label("Layout:"), stylePopup],
-            [NSGridCell.emptyContentView, Self.helpLabel("Grid fits windows to a near-square grid. Master + Stack gives the frontmost window 60%. Columns puts everything in one row.")],
+            [NSGridCell.emptyContentView, Self.helpLabel("Grid fits windows to a near-square grid. Master + Stack gives the frontmost window 60%. Columns puts everything in one row. Smart Columns makes 2 columns (3 on an ultrawide screen), then splits them into top and bottom.")],
             [label("Floating windows:"), floatPopup],
             [NSGridCell.emptyContentView, Self.helpLabel("Floating apps are never tiled. “Tile Around Them” keeps other windows out of their way.")],
             [label("Gap between windows:"), gapRow],

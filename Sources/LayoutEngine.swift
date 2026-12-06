@@ -16,12 +16,16 @@ enum LayoutStyle: String, CaseIterable {
     case masterStack
     /// Every item side by side in a single row.
     case columns
+    /// Columns first (3 on an ultrawide, otherwise 2), then columns split into top and
+    /// bottom, rightmost first. Never more than two windows in a column.
+    case smartColumns
 
     var title: String {
         switch self {
         case .grid:        return "Grid"
         case .masterStack: return "Master + Stack"
         case .columns:     return "Columns"
+        case .smartColumns: return "Smart Columns"
         }
     }
 }
@@ -123,13 +127,15 @@ enum LayoutEngine {
     static let masterRatio: CGFloat = 0.6
 
     /// Unconstrained layout: `count` windows with no minimum sizes.
-    static func frames(count: Int, in area: CGRect, style: LayoutStyle = .grid, gap: CGFloat) -> [CGRect] {
-        frames(for: Array(repeating: LayoutItem(), count: max(0, count)), in: area, style: style, gap: gap)
+    static func frames(count: Int, in area: CGRect, style: LayoutStyle = .grid, gap: CGFloat, screen: CGSize? = nil) -> [CGRect] {
+        frames(for: Array(repeating: LayoutItem(), count: max(0, count)), in: area, style: style, gap: gap, screen: screen)
     }
 
     /// Dispatches on style. Every style honors minimum and fixed sizes the same way, and
-    /// overlaps only as a last resort.
-    static func frames(for items: [LayoutItem], in area: CGRect, style: LayoutStyle, gap rawGap: CGFloat) -> [CGRect] {
+    /// overlaps only as a last resort. `screen` is the full size of the display `area` is
+    /// part of; only `.smartColumns` uses it, and it defaults to the area's own size.
+    static func frames(for items: [LayoutItem], in area: CGRect, style: LayoutStyle, gap rawGap: CGFloat,
+                       screen: CGSize? = nil) -> [CGRect] {
         switch style {
         case .grid:
             return frames(for: items, in: area, gap: rawGap)
@@ -146,7 +152,34 @@ enum LayoutEngine {
             guard items.count > 1 else { return frames(for: items, in: area, gap: rawGap) }
             // Too many windows for a single stack column (slivers): use the grid.
             return masterStack(items, inner: inner, gap: gap)?.frames ?? frames(for: items, in: area, gap: rawGap)
+        case .smartColumns:
+            let gap = max(0, rawGap)
+            let inner = area.insetBy(dx: gap, dy: gap)
+            guard !items.isEmpty, !inner.isNull, inner.width > 0, inner.height > 0 else { return [] }
+            let major = majorColumns(areaWidth: area.width, screen: screen ?? area.size)
+            // Minimum sizes don't fit this shape: let the grid look for one that does.
+            return smartColumns(items, major: major, inner: inner, gap: gap)?.frames ?? frames(for: items, in: area, gap: rawGap)
         }
+    }
+
+    /// Wider than 16:9 counts as ultrawide. The 1% margin is for panels that are nominally
+    /// 16:9 but a hair over, like 1366×768.
+    static func isUltrawide(_ screen: CGSize) -> Bool {
+        screen.height > 0 && screen.width / screen.height > 16.0 / 9.0 * 1.01
+    }
+
+    /// How many columns `.smartColumns` sets up before splitting any: 3 on an ultrawide
+    /// screen, otherwise 2. The shape comes from the whole screen, because the menu bar and
+    /// Dock make the usable area of a 16:9 screen look ultrawide. When tiling only part of
+    /// the screen (Tile Others), it's the count whose columns come closest to the width they
+    /// would have on the full screen, compared by ratio.
+    static func majorColumns(areaWidth: CGFloat, screen: CGSize) -> Int {
+        let full = isUltrawide(screen) ? 3 : 2
+        guard screen.width > 0 else { return full }
+        let fits = areaWidth / (screen.width / CGFloat(full))
+        var columns = 1
+        while columns < full, fits * fits >= CGFloat(columns * (columns + 1)) { columns += 1 }
+        return columns
     }
 
     /// Rows of variable-width cells. Every row count from 1 to n is tried, with items
@@ -374,6 +407,39 @@ enum LayoutEngine {
             + max(0, heights.reduce(0, +) + gap * CGFloat(stack.count - 1) - inner.height)
             + max(0, minH[0] - inner.height)
         return Candidate(frames: frames, overflow: overflow, aspectError: 0)
+    }
+
+    /// The first windows each take a column, left to right. The rest go underneath, starting
+    /// from the rightmost column, so the frontmost window (first) keeps its full height
+    /// longest. Once every column is split, columns are added instead of a third row.
+    /// nil if the minimum sizes don't fit.
+    private static func smartColumns(_ items: [LayoutItem], major: Int, inner: CGRect, gap: CGFloat) -> Candidate? {
+        let n = items.count
+        let minW = items.map { max(0, $0.fixedSize?.width ?? $0.minSize.width) }
+        let minH = items.map { max(0, $0.fixedSize?.height ?? $0.minSize.height) }
+
+        let count = min(n, max(major, (n + 1) / 2))
+        var columns = (0..<count).map { [$0] }
+        for (offset, index) in (count..<n).enumerated() { columns[count - 1 - offset].append(index) }
+
+        let widths = distribute(inner.width - gap * CGFloat(count - 1), mins: columns.map { c in c.map { minW[$0] }.max() ?? 0 })
+        guard widths.reduce(0, +) + gap * CGFloat(count - 1) <= inner.width + 0.5 else { return nil }
+
+        var frames = Array(repeating: CGRect.zero, count: n)
+        var left = inner.minX
+        for (column, width) in zip(columns, widths) {
+            let heights = distribute(inner.height - gap * CGFloat(column.count - 1), mins: column.map { minH[$0] })
+            guard width > 0, heights.allSatisfy({ $0 > 0 }),
+                  heights.reduce(0, +) + gap * CGFloat(column.count - 1) <= inner.height + 0.5 else { return nil }
+            var top = inner.minY
+            for (index, height) in zip(column, heights) {
+                let cell = snapped(left: left, top: top, right: left + width, bottom: top + height)
+                frames[index] = items[index].fixedSize.map { centered($0, in: cell) } ?? cell
+                top += height + gap
+            }
+            left += width + gap
+        }
+        return Candidate(frames: frames, overflow: 0, aspectError: 0)
     }
 
     /// Splits `total` so every share is at least its minimum and the rest is as even as

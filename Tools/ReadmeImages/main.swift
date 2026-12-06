@@ -57,9 +57,10 @@ func screen(_ rect: CGRect) -> CGRect {
 /// Diagrams lay windows out on a real-sized screen (what LayoutEngine expects; its
 /// minimum-size rules are in real points) and scale the result into the mini screen.
 let realScreen = CGRect(x: 0, y: 0, width: 1440, height: 875)
-func scaled(_ r: CGRect, into usable: CGRect) -> CGRect {
-    let sx = usable.width / realScreen.width, sy = usable.height / realScreen.height
-    return CGRect(x: usable.minX + (r.minX - realScreen.minX) * sx, y: usable.minY + (r.minY - realScreen.minY) * sy,
+let ultrawide = CGRect(x: 0, y: 0, width: 2560, height: 1055)
+func scaled(_ r: CGRect, into usable: CGRect, from real: CGRect = realScreen) -> CGRect {
+    let sx = usable.width / real.width, sy = usable.height / real.height
+    return CGRect(x: usable.minX + (r.minX - real.minX) * sx, y: usable.minY + (r.minY - real.minY) * sy,
                   width: r.width * sx, height: r.height * sy)
 }
 
@@ -98,22 +99,24 @@ render("banner", NSSize(width: 960, height: 300)) { bounds in
 
 // MARK: Layouts
 
-render("layouts", NSSize(width: 960, height: 280)) { bounds in
+render("layouts", NSSize(width: 960, height: 550)) { bounds in
     color(0xFFFFFF, 0).setFill()
-    let styles: [(LayoutStyle, Int, String, String)] = [
-        (.grid, 5, "Grid", "Near-square grid that fits minimum sizes"),
-        (.masterStack, 4, "Master + Stack", "Your window gets 60%, the rest stack"),
-        (.columns, 3, "Columns", "Everything side by side"),
+    let h: CGFloat = 190, w: CGFloat = 290, wideW: CGFloat = 450
+    // Smart Columns gets an ultrawide screen too, to show its 3-column form.
+    let panels: [(LayoutStyle, Int, String, String, CGRect, CGRect)] = [
+        (.grid, 5, "Grid", "Near-square grid that fits minimum sizes", CGRect(x: 15, y: 10, width: w, height: h), realScreen),
+        (.masterStack, 4, "Master + Stack", "Your window gets 60%, the rest stack", CGRect(x: 330, y: 10, width: w, height: h), realScreen),
+        (.columns, 3, "Columns", "Everything side by side", CGRect(x: 645, y: 10, width: w, height: h), realScreen),
+        (.smartColumns, 3, "Smart Columns", "2 columns, then split top and bottom", CGRect(x: 97, y: 280, width: w, height: h), realScreen),
+        (.smartColumns, 5, "Smart Columns on an ultrawide", "3 columns, then split top and bottom", CGRect(x: 412, y: 280, width: wideW, height: h), ultrawide),
     ]
-    let w: CGFloat = 290, h: CGFloat = 190, spacing: CGFloat = 25
-    for (i, (style, count, title, caption)) in styles.enumerated() {
-        let rect = CGRect(x: 15 + CGFloat(i) * (w + spacing), y: 10, width: w, height: h)
+    for (style, count, title, caption, rect, real) in panels {
         let usable = screen(rect)
-        for (j, frame) in LayoutEngine.frames(count: count, in: realScreen, style: style, gap: 24).enumerated() {
-            window(scaled(frame, into: usable), petals[j])
+        for (j, frame) in LayoutEngine.frames(count: count, in: real, style: style, gap: 24).enumerated() {
+            window(scaled(frame, into: usable, from: real), petals[j])
         }
-        text(title, at: CGPoint(x: rect.minX, y: rect.maxY + 14), size: 18, weight: .semibold, color: color(0x2B2350), centeredIn: w)
-        text(caption, at: CGPoint(x: rect.minX, y: rect.maxY + 40), size: 13, color: color(0x6B6585), centeredIn: w)
+        text(title, at: CGPoint(x: rect.minX, y: rect.maxY + 14), size: 18, weight: .semibold, color: color(0x2B2350), centeredIn: rect.width)
+        text(caption, at: CGPoint(x: rect.minX, y: rect.maxY + 40), size: 13, color: color(0x6B6585), centeredIn: rect.width)
     }
 }
 

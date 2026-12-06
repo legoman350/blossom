@@ -133,17 +133,21 @@ others, or quit the other app.
 
 ## Tiling
 
-![The three tiling layouts: Grid, Master + Stack, Columns](docs/images/layouts.png)
+![The four tiling layouts: Grid, Master + Stack, Columns, Smart Columns](docs/images/layouts.png)
 
 | Action | Result |
 | --- | --- |
 | **⌃⌥A** | Tile all windows on the current desktop, or restore the saved layout |
 | **⌃⌥Q** | Tile Others: keep the focused window where it is and tile the rest beside it. Press again (or ⌃⌥A) to restore |
 | Menu → Forget Saved Layout | Drop the saved layout so the next press tiles afresh |
-| Menu → Layout | Grid, Master + Stack (frontmost window gets 60%), or Columns |
+| Menu → Layout | Grid, Master + Stack (frontmost window gets 60%), Columns, or Smart Columns |
 | Settings → Floating windows | Leave floating apps alone (default, others may overlap them), tile around them, or tile them like others |
 
 - One window fills the screen, two split it in half, and more use a near-square grid.
+- **Smart Columns** sets up columns first: 3 on an ultrawide screen (wider than 16:9),
+  otherwise 2. Extra windows split the columns into top and bottom, starting from the right,
+  so the frontmost window keeps its full height longest. When every column is split, it adds
+  a column. If minimum sizes don't fit, it uses Grid.
 - At most 8 windows are tiled; any beyond that are left alone.
 - Works on the display holding the focused window.
 - Full-screen windows are skipped. Windows that can't be resized are placed at their own

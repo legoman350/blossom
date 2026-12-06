@@ -288,6 +288,48 @@ struct LayoutEngineTests {
             check(huge == inner, "snap: oversized window centered is clamped to the area")
         }
 
+        // Smart Columns. Describe a layout as its columns, left to right, top to bottom.
+        do {
+            func shape(_ frames: [CGRect]) -> [[Int]] {
+                Dictionary(grouping: frames.indices, by: { frames[$0].minX }).sorted { $0.key < $1.key }
+                    .map { $0.value.sorted { frames[$0].minY < frames[$1].minY }.map { $0 + 1 } }
+            }
+            let wide = CGSize(width: 3127, height: 1309), normal = CGSize(width: 1920, height: 1080)
+            // Usable areas without the menu bar and Dock. The normal one is 1.97:1 on its own.
+            let wideArea = CGRect(x: 0, y: 25, width: 3127, height: 1204), normalArea = CGRect(x: 0, y: 25, width: 1920, height: 975)
+            let wideShapes: [[[Int]]] = [[[1]], [[1], [2]], [[1], [2], [3]], [[1], [2], [3, 4]], [[1], [2, 5], [3, 4]],
+                                         [[1, 6], [2, 5], [3, 4]], [[1], [2, 7], [3, 6], [4, 5]], [[1, 8], [2, 7], [3, 6], [4, 5]]]
+            let normalShapes: [[[Int]]] = [[[1]], [[1], [2]], [[1], [2, 3]], [[1, 4], [2, 3]], [[1], [2, 5], [3, 4]],
+                                           [[1, 6], [2, 5], [3, 4]], [[1], [2, 7], [3, 6], [4, 5]], [[1, 8], [2, 7], [3, 6], [4, 5]]]
+            for (screen, usable, shapes) in [(wide, wideArea, wideShapes), (normal, normalArea, normalShapes)] {
+                for (i, expected) in shapes.enumerated() {
+                    let frames = LayoutEngine.frames(count: i + 1, in: usable, style: .smartColumns, gap: gap, screen: screen)
+                    check(shape(frames) == expected, "smart columns: n=\(i + 1) on \(screen), got \(shape(frames))")
+                    check(noOverlaps(frames), "smart columns: n=\(i + 1) overlaps")
+                    check(frames.allSatisfy { usable.insetBy(dx: gap, dy: gap).contains($0) }, "smart columns: n=\(i + 1) leaves the area")
+                }
+            }
+            check(!LayoutEngine.isUltrawide(normal) && !LayoutEngine.isUltrawide(CGSize(width: 1366, height: 768)), "16:9 isn't ultrawide")
+            check(LayoutEngine.isUltrawide(CGSize(width: 2560, height: 1080)), "21:9 is ultrawide")
+
+            // Part of the screen (Tile Others): columns stay near their full-screen width.
+            check(LayoutEngine.majorColumns(areaWidth: 2085, screen: wide) == 2, "two thirds of an ultrawide: 2 columns")
+            check(LayoutEngine.majorColumns(areaWidth: 1563, screen: wide) == 2, "half of an ultrawide: 2 columns")
+            check(LayoutEngine.majorColumns(areaWidth: 1042, screen: wide) == 1, "a third of an ultrawide: 1 column")
+            check(LayoutEngine.majorColumns(areaWidth: 960, screen: normal) == 1, "half of a 16:9 screen: 1 column")
+
+            // A minimum height gives an uneven split, a minimum width an uneven column.
+            var items = Array(repeating: LayoutItem(), count: 4)
+            items[3].minSize = CGSize(width: 1200, height: 800)
+            let uneven = LayoutEngine.frames(for: items, in: wideArea, style: .smartColumns, gap: gap, screen: wide)
+            check(shape(uneven) == [[1], [2], [3, 4]] && uneven[3].width >= 1199 && uneven[3].height >= 799 && noOverlaps(uneven),
+                  "smart columns: honors minimums, got \(uneven)")
+            // Two tall windows can't share a column: same result as the grid.
+            let tall = Array(repeating: LayoutItem(minSize: CGSize(width: 300, height: 700)), count: 4)
+            check(LayoutEngine.frames(for: tall, in: wideArea, style: .smartColumns, gap: gap, screen: wide)
+                  == LayoutEngine.frames(for: tall, in: wideArea, style: .grid, gap: gap), "smart columns: falls back to the grid")
+        }
+
         // A gap larger than the area leaves no room: produce nothing rather than negative sizes.
         check(LayoutEngine.frames(count: 4, in: CGRect(x: 0, y: 0, width: 20, height: 20), gap: 30).isEmpty,
               "oversized gap should produce no frames")

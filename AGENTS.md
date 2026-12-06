@@ -228,8 +228,10 @@ Per-app rules.
 Do not start phase 2 work while phase 1 is unverified on real hardware.
 **Status:** Phase 1 was verified on real hardware on 2026-11-25 (macOS 27.2): tile and
 restore work. From phase 2, minimum-size reflow and the layout styles are implemented.
-The styles are Grid, Master + Stack (the frontmost window gets 60%) and Columns, chosen
-from the Layout submenu. Changing style while tiled re-tiles and keeps the original
+The styles are Grid, Master + Stack (the frontmost window gets 60%), Columns and Smart
+Columns, chosen from the Layout submenu or Settings. Smart Columns sets up 3 columns on
+screens wider than 16:9 and 2 otherwise (judged by the full screen, not `visibleFrame`), then
+splits them top/bottom from the right; when all are split it adds columns, never a third row. Changing style while tiled re-tiles and keeps the original
 snapshot. Still open: multiple displays, configurable gap, per-app exclusion.
 
 ## Prior art — read before writing the layout math

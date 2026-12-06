@@ -173,7 +173,7 @@ final class Tiler {
             LayoutItem(minSize: MinSizeCache.minSize(for: window.bundleID),
                        fixedSize: window.canResize ? nil : window.frame.size)
         }
-        var targets = LayoutEngine.frames(for: items, in: area, style: style, gap: Self.gap)
+        var targets = LayoutEngine.frames(for: items, in: area, style: style, gap: Self.gap, screen: screenRect.size)
         var actual = [CGRect?](repeating: nil, count: windows.count)
 
         // Pass 1: apply, read back, and learn from any window that came back larger than
@@ -192,7 +192,7 @@ final class Tiler {
         // windows get bigger cells and nothing overlaps. Next time the cache makes pass 1
         // right, so this costs extra round-trips only the first time an app clamps.
         if learnedSomething {
-            let retargets = LayoutEngine.frames(for: items, in: area, style: style, gap: Self.gap)
+            let retargets = LayoutEngine.frames(for: items, in: area, style: style, gap: Self.gap, screen: screenRect.size)
             if retargets.count == targets.count {
                 for (i, window) in windows.enumerated() where actual[i] != nil && retargets[i] != targets[i] {
                     actual[i] = AX.setFrame(window.element, retargets[i])
