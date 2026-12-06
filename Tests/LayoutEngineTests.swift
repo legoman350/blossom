@@ -428,6 +428,23 @@ struct LayoutEngineTests {
             check(line.before.count == 2 && line.after.count == 2, "divider: column boundary moves 2 + 2 windows, got \(line)")
         }
 
+        // A window in front hides part of the border: only the visible parts get the handle.
+        do {
+            let strip = CGRect(x: 715, y: 33, width: 10, height: 859)
+            func parts(_ covering: [CGRect]) -> [CGRect] { LayoutEngine.visibleSegments(of: strip, vertical: true, covering: covering) }
+            let float = CGRect(x: 600, y: 300, width: 300, height: 200)
+            check(parts([]) == [strip], "divider: nothing in front, whole strip")
+            check(parts([float]) == [CGRect(x: 715, y: 33, width: 10, height: 267), CGRect(x: 715, y: 500, width: 10, height: 392)],
+                  "divider: a float in the middle leaves two parts, got \(parts([float]))")
+            check(parts([float, CGRect(x: 700, y: 350, width: 50, height: 250)]).last?.minY == 600, "divider: overlapping floats merge")
+            check(parts([CGRect(x: 0, y: 300, width: 715, height: 200)]) == [strip], "divider: a window beside the strip doesn't hide it")
+            check(parts([area]).isEmpty, "divider: fully hidden")
+            check(parts([CGRect(x: 600, y: 50, width: 300, height: 900)]).isEmpty, "divider: a 17 pt leftover is too short")
+            let flat = LayoutEngine.visibleSegments(of: CGRect(x: 0, y: 400, width: 1000, height: 10), vertical: false,
+                                                    covering: [CGRect(x: 0, y: 300, width: 400, height: 200)])
+            check(flat == [CGRect(x: 400, y: 400, width: 600, height: 10)], "divider: horizontal strip, got \(flat)")
+        }
+
         // Modes are named after the drag direction: 2 side-by-side and 2 stacked borders in a 2×2.
         check(SharedEdgeMode.allCases.map { mode in shared4.filter(mode.allows).count } == [4, 2, 2, 0], "divider: modes filter edges")
         check(SharedEdgeMode.horizontal.allows(pair[0]) && !SharedEdgeMode.vertical.allows(pair[0]), "divider: side by side is horizontal")

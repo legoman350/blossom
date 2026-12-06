@@ -61,9 +61,11 @@ final class DividerHandle {
         }, completionHandler: { panel.orderOut(nil) })
     }
 
-    /// Moves the strip along with the divider during a drag.
-    func move(to strip: CGRect, vertical: Bool) {
-        panel?.setFrame(Self.frame(in: strip, vertical: vertical), display: true)
+    /// Moves the strip along with the divider during a drag. nil makes it invisible but keeps
+    /// the panel, which has to stay for the drag to continue.
+    func move(to strip: CGRect?, vertical: Bool) {
+        panel?.alphaValue = strip == nil ? 0 : 1
+        if let strip { panel?.setFrame(Self.frame(in: strip, vertical: vertical), display: true) }
     }
 
     fileprivate func began() { isDragging = true; onBegin?() }

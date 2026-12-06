@@ -731,6 +731,30 @@ extension LayoutEngine {
         return result
     }
 
+    /// The parts of a divider's strip that no window in `covering` hides, top to bottom or left
+    /// to right. Parts shorter than `minLength` are too small to grab and are dropped.
+    static func visibleSegments(of strip: CGRect, vertical: Bool, covering: [CGRect], minLength: CGFloat = 30) -> [CGRect] {
+        let start = vertical ? strip.minY : strip.minX, end = vertical ? strip.maxY : strip.maxX
+        let hidden = covering.compactMap { window -> (from: CGFloat, to: CGFloat)? in
+            let o = window.intersection(strip)
+            guard !o.isNull, o.width > 0, o.height > 0 else { return nil }
+            return vertical ? (o.minY, o.maxY) : (o.minX, o.maxX)
+        }.sorted { $0.from < $1.from }
+        var result: [CGRect] = []
+        func add(_ from: CGFloat, _ to: CGFloat) {
+            guard to - from >= minLength else { return }
+            result.append(vertical ? CGRect(x: strip.minX, y: from, width: strip.width, height: to - from)
+                                   : CGRect(x: from, y: strip.minY, width: to - from, height: strip.height))
+        }
+        var position = start
+        for part in hidden {
+            add(position, part.from)
+            position = max(position, part.to)
+        }
+        add(position, end)
+        return result
+    }
+
     /// All windows on either side of the divider line `edge` lies on: every shared edge of the
     /// same orientation whose windows' facing edges line up with this one (within 6 pt). After
     /// tiling a grid, dragging one divider moves the whole column or row boundary.

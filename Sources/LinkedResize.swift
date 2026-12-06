@@ -51,6 +51,9 @@ final class LinkedResize {
     private let handle = DividerHandle()
     private var hoverTimer: Timer?
     private var shown: SharedEdge?
+    private var shownPart: CGRect = .zero  // the visible part of its strip the handle covers
+    private var covering: [CGRect] = []    // windows in front of the pair, when last checked
+    private var lastCoverCheck = Date.distantPast
 
     // The drag in progress.
     private struct Side { let element: AXUIElement; let frame: CGRect; let minSize: CGSize }
@@ -187,7 +190,7 @@ final class LinkedResize {
         guard !handle.isDragging else { return }
         let mouse = NSEvent.mouseLocation
         let point = CGPoint(x: mouse.x, y: (NSScreen.screens.first?.frame.height ?? 0) - mouse.y)
-        let onShown = shown.map { $0.strip.insetBy(dx: -Self.hoverSlop * 2, dy: -Self.hoverSlop * 2).contains(point) } ?? false
+        let onShown = shown.map { Self.isOn(shownPart, vertical: $0.vertical, point, slop: Self.hoverSlop * 2) } ?? false
 
         if NSEvent.pressedMouseButtons != 0 {
             // A press on the handle itself: the hardware state changes a moment before the
@@ -196,36 +199,88 @@ final class LinkedResize {
             if !onShown { hideHandle() }
             return
         }
-        if onShown { return }
+        if onShown {
+            // A window can come to the front while the cursor rests on the handle.
+            guard Date().timeIntervalSince(lastCoverCheck) > Self.showRefresh, let shown else { return }
+            lastCoverCheck = Date()
+            covering = windowsInFront(of: [cache[shown.first], cache[shown.second]])
+            let parts = LayoutEngine.visibleSegments(of: shown.strip, vertical: shown.vertical, covering: covering)
+            if !parts.contains(shownPart) { hideHandle() }  // the next tick shows what's left
+            return
+        }
 
         // Some apps move windows without notifying, so refresh every so often anyway;
         // a stale cache puts the hover zones in the wrong place.
         if Date().timeIntervalSince(lastRefresh) > Self.idleRefresh { refreshCache() }
-        guard var edge = edge(at: point) else {
+        guard var found = edge(at: point) else {
             hideHandle()
             return
         }
         // About to offer the handle: make sure the frames and the stacking order are fresh.
         if Date().timeIntervalSince(lastRefresh) > Self.showRefresh {
             refreshCache()
-            guard let fresh = self.edge(at: point) else { hideHandle(); return }
-            edge = fresh
+            guard let fresh = edge(at: point) else { hideHandle(); return }
+            found = fresh
         }
-        shown = edge
-        handle.show(strip: edge.strip, vertical: edge.vertical)
+        shown = found.edge
+        shownPart = found.visible
+        covering = found.covering
+        lastCoverCheck = Date()
+        handle.show(strip: found.visible, vertical: found.edge.vertical)
     }
 
-    private func edge(at point: CGPoint) -> SharedEdge? {
-        shared.first { $0.strip.insetBy(dx: -Self.hoverSlop, dy: -Self.hoverSlop).contains(point) && !covered(point, $0) }
+    /// The shared edge under the cursor and the visible part of it the cursor is on. nil where
+    /// another window is in front.
+    private func edge(at point: CGPoint) -> (edge: SharedEdge, visible: CGRect, covering: [CGRect])? {
+        for edge in shared where Self.isOn(edge.strip, vertical: edge.vertical, point, slop: Self.hoverSlop) {
+            let covering = windowsInFront(of: [cache[edge.first], cache[edge.second]])
+            if let visible = LayoutEngine.visibleSegments(of: edge.strip, vertical: edge.vertical, covering: covering)
+                .first(where: { Self.isOn($0, vertical: edge.vertical, point, slop: Self.hoverSlop) }) {
+                return (edge, visible, covering)
+            }
+        }
+        return nil
     }
 
-    /// A window in front of the pair covers the point (the cache is frontmost first, so any
-    /// window before the further back of the two is in front of at least one of them).
-    private func covered(_ point: CGPoint, _ edge: SharedEdge) -> Bool {
-        let back = max(edge.first, edge.second)
-        return (0..<back).contains { i in
-            i != edge.first && i != edge.second && cache[i].frame.contains(point)
+    /// Slop only across the border, not past its ends: there it would reach onto the window
+    /// that hides the rest.
+    private static func isOn(_ strip: CGRect, vertical: Bool, _ point: CGPoint, slop: CGFloat) -> Bool {
+        strip.insetBy(dx: vertical ? -slop : 0, dy: vertical ? 0 : -slop).contains(point)
+    }
+
+    /// Frames of everything in front of at least one of `windows`. From the window server's
+    /// list rather than the cache, because the cache only has windows Blossom can move: it
+    /// misses always-on-top panels and Blossom's own Settings window. No permission needed.
+    private func windowsInFront(of windows: [Cached]) -> [CGRect] {
+        let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
+        guard !windows.isEmpty, let info = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else { return [] }
+        let targets = windows.map { window -> (pid: pid_t, frame: CGRect) in
+            var pid: pid_t = 0
+            AXUIElementGetPid(window.element, &pid)
+            return (pid, window.frame)
         }
+        let screens = NSScreen.screens.map { Geometry.axRect(fromCocoa: $0.frame) }
+        var inFront: [CGRect] = []   // since the start of the list (frontmost first)
+        var result: [CGRect] = []    // up to the furthest back of `windows` found so far
+        for entry in info {
+            guard let dict = entry[kCGWindowBounds as String] as? NSDictionary, let frame = CGRect(dictionaryRepresentation: dict),
+                  let pid = entry[kCGWindowOwnerPID as String] as? pid_t, let layer = entry[kCGWindowLayer as String] as? Int,
+                  pid != getpid() || layer == 0  // our handle, maybe still fading out; Settings (layer 0) does count
+            else { continue }
+            if layer == 0, targets.contains(where: {
+                $0.pid == pid && abs($0.frame.minX - frame.minX) <= 4 && abs($0.frame.maxX - frame.maxX) <= 4
+                    && abs($0.frame.maxY - frame.maxY) <= 4
+            }) {
+                result = inFront
+                continue
+            }
+            // Layers from 20 up are the Dock, menu bar and menus. Invisible windows and
+            // see-through overlays over a whole screen don't hide anything.
+            guard (0..<20).contains(layer), (entry[kCGWindowAlpha as String] as? Double ?? 1) > 0.05,
+                  layer == 0 || !screens.contains(where: { frame.contains($0) }) else { continue }
+            inFront.append(frame)
+        }
+        return result
     }
 
     private func hideHandle() {
@@ -243,6 +298,9 @@ final class LinkedResize {
             return Side(element: cache[i].element, frame: cache[i].frame,
                         minSize: CGSize(width: max(100, learned.width), height: max(100, learned.height)))
         }
+        // Windows about to be resized don't hide the border, whatever their stacking order.
+        let resized = (line.before + line.after).map { cache[$0].frame }
+        covering.removeAll { frame in resized.contains { abs($0.minX - frame.minX) <= 4 && abs($0.maxX - frame.maxX) <= 4 && abs($0.maxY - frame.maxY) <= 4 } }
         before = line.before.map(side)
         after = line.after.map(side)
         dragStrip = shown.strip
@@ -259,7 +317,16 @@ final class LinkedResize {
     /// The handle follows the mouse straight away; the windows catch up on the next write.
     private func moveStrip(_ delta: CGFloat) {
         let d = clamped(delta).delta
-        handle.move(to: dragVertical ? dragStrip.offsetBy(dx: d, dy: 0) : dragStrip.offsetBy(dx: 0, dy: d), vertical: dragVertical)
+        let strip = dragVertical ? dragStrip.offsetBy(dx: d, dy: 0) : dragStrip.offsetBy(dx: 0, dy: d)
+        // The border can slide behind a window in front, or out from behind it. Show the
+        // visible part nearest to where the drag started, or nothing while it's all hidden.
+        let start = dragVertical ? shownPart.midY : shownPart.midX
+        func distance(_ r: CGRect) -> CGFloat {
+            let low = dragVertical ? r.minY : r.minX, high = dragVertical ? r.maxY : r.maxX
+            return max(0, low - start, start - high)
+        }
+        handle.move(to: LayoutEngine.visibleSegments(of: strip, vertical: dragVertical, covering: covering)
+            .min { distance($0) < distance($1) }, vertical: dragVertical)
     }
 
     private func apply() {

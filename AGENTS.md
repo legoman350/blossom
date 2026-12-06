@@ -194,7 +194,9 @@ app freezes the whole tiling operation.
   below. Keep the handle up while the button is down over it: `pressedMouseButtons` changes
   before the click reaches the handle, and hiding then drops the click. Frames come from a
   cache kept current by AXObserver notifications, refreshed every 1.5 s anyway and right
-  before the handle shows.
+  before the handle shows. The handle floats above everything, so it must only cover the
+  parts of the border no other window hides (`visibleSegments`); what's in front comes from
+  the CGWindowList order, since the cache lacks panels and Blossom's own windows.
 - The tray refreshes on a 3-second poll: there's no notification for Dock "Assign To"
   changes.
 
