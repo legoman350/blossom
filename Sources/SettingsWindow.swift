@@ -88,7 +88,7 @@ final class SettingsWindowController: NSWindowController {
     private let gapSlider = NSSlider()
     private let gapValue = NSTextField(labelWithString: "")
     private let tilingStatus = SettingsWindowController.helpLabel("")
-    private let linkedResizeBox = NSButton(checkboxWithTitle: "Show a handle between windows that touch", target: nil, action: nil)
+    private let sharedEdgePopup = NSPopUpButton()
     private let linkedResize: LinkedResize
     private let floatingAppsTab = NSTabViewItem(identifier: "floating")
     private let accessibilityLabel = NSTextField(labelWithString: "")
@@ -151,7 +151,7 @@ final class SettingsWindowController: NSWindowController {
 
         modifierPopup.selectItem(at: HotkeyManager.modifierChoices.firstIndex(of: HotkeyManager.baseModifiers) ?? 0)
         autoTileOthersBox.state = tiler.autoTileOthers ? .on : .off
-        linkedResizeBox.state = LinkedResize.enabled ? .on : .off
+        sharedEdgePopup.selectItem(at: SharedEdgeMode.allCases.firstIndex(of: LinkedResize.mode) ?? 0)
         gapSlider.doubleValue = Double(Tiler.gap)
         gapValue.stringValue = "\(Int(Tiler.gap)) pt"
         stylePopup.selectItem(at: LayoutStyle.allCases.firstIndex(of: tiler.style) ?? 0)
@@ -262,9 +262,10 @@ final class SettingsWindowController: NSWindowController {
                     grid: table, footer: footer)
     }
 
-    @objc private func linkedResizeToggled() {
-        LinkedResize.enabled = linkedResizeBox.state == .on
-        if LinkedResize.enabled { linkedResize.start() } else { linkedResize.stop() }
+    @objc private func sharedEdgeModeChanged() {
+        let index = sharedEdgePopup.indexOfSelectedItem
+        guard SharedEdgeMode.allCases.indices.contains(index) else { return }
+        linkedResize.setMode(SharedEdgeMode.allCases[index])
     }
 
     @objc private func autoTileOthersToggled() {
@@ -312,8 +313,9 @@ final class SettingsWindowController: NSWindowController {
         floatPopup.target = self
         floatPopup.action = #selector(floatModeChanged)
         let reset = NSButton(title: "Reset", target: self, action: #selector(resetLearnedSizes))
-        linkedResizeBox.target = self
-        linkedResizeBox.action = #selector(linkedResizeToggled)
+        sharedEdgePopup.addItems(withTitles: SharedEdgeMode.allCases.map(\.title))
+        sharedEdgePopup.target = self
+        sharedEdgePopup.action = #selector(sharedEdgeModeChanged)
         reset.bezelStyle = .rounded
 
         gapSlider.minValue = Double(Tiler.gapRange.lowerBound)
@@ -335,7 +337,7 @@ final class SettingsWindowController: NSWindowController {
             [NSGridCell.emptyContentView, Self.helpLabel("Floating apps are never tiled. “Tile Around Them” keeps other windows out of their way.")],
             [label("Gap between windows:"), gapRow],
             [NSGridCell.emptyContentView, Self.helpLabel("Also used for snapping. Changing it while tiled re-tiles straight away.")],
-            [label("Dragging an edge:"), linkedResizeBox],
+            [label("Shared edges:"), sharedEdgePopup],
             [NSGridCell.emptyContentView, Self.helpLabel("Hover over the border between two windows and drag it to resize both, like iPad Split View.")],
             [label("Learned window sizes:"), reset],
             [NSGridCell.emptyContentView, Self.helpLabel("Blossom remembers each app's minimum window size. Reset if an app's cells look too large.")],

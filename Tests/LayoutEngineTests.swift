@@ -312,6 +312,10 @@ struct LayoutEngineTests {
             check(line.before.count == 2 && line.after.count == 2, "divider: column boundary moves 2 + 2 windows, got \(line)")
         }
 
+        // Modes are named after the drag direction: 2 side-by-side and 2 stacked borders in a 2×2.
+        check(SharedEdgeMode.allCases.map { mode in shared4.filter(mode.allows).count } == [4, 2, 2, 0], "divider: modes filter edges")
+        check(SharedEdgeMode.horizontal.allows(pair[0]) && !SharedEdgeMode.vertical.allows(pair[0]), "divider: side by side is horizontal")
+
         let moved = LayoutEngine.moveDivider(before: [(leftWin, CGSize(width: 100, height: 100))],
                                              after: [(rightWin, CGSize(width: 100, height: 100))], vertical: true, delta: 100)
         check(moved.delta == 100 && moved.before == [CGRect(x: 8, y: 33, width: 808, height: 859)]

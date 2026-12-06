@@ -16,10 +16,24 @@ import ApplicationServices
 /// Hover checks run 30 times a second against a cache of this desktop's window frames, kept
 /// current by an `AXObserver` per app (window moved / resized / created / minimized).
 final class LinkedResize {
-    private static let key = "linkedResize"
-    static var enabled: Bool {
-        get { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
-        set { UserDefaults.standard.set(newValue, forKey: key) }
+    private static let key = "sharedEdgeMode"
+    private static let oldKey = "linkedResize"  // the on/off checkbox this setting replaced
+
+    static var mode: SharedEdgeMode {
+        if let mode = UserDefaults.standard.string(forKey: key).flatMap(SharedEdgeMode.init(rawValue:)) { return mode }
+        return UserDefaults.standard.object(forKey: oldKey) as? Bool == false ? .none : .both
+    }
+
+    /// Changes which edges get a handle, straight away. None stops all watching and polling.
+    func setMode(_ mode: SharedEdgeMode) {
+        UserDefaults.standard.set(mode.rawValue, forKey: Self.key)
+        if mode == .none {
+            stop()
+        } else if started {
+            refreshCache()
+        } else {
+            start()
+        }
     }
 
     private struct Cached {
@@ -84,7 +98,7 @@ final class LinkedResize {
 
     /// Starts watching, if enabled and Accessibility is granted. Safe to call repeatedly.
     func start() {
-        guard Self.enabled, !started, Permissions.isTrusted() else { return }
+        guard Self.mode != .none, !started, Permissions.isTrusted() else { return }
         started = true
         for app in NSWorkspace.shared.runningApplications { observe(app) }
         refreshCache()
@@ -111,8 +125,9 @@ final class LinkedResize {
     private func recomputeShared() {
         // Only between windows on the same screen.
         let screens = cache.map { Geometry.screen(containing: $0.frame) }
+        let mode = Self.mode
         shared = LayoutEngine.sharedEdges(cache.map(\.frame), gap: Tiler.gap)
-            .filter { screens[$0.first] == screens[$0.second] }
+            .filter { mode.allows($0) && screens[$0.first] == screens[$0.second] }
         if let shown, !shared.contains(shown) { hideHandle() }
     }
 

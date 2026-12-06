@@ -423,6 +423,31 @@ struct SharedEdge: Equatable {
     let strip: CGRect   // the gap along the stretch they share, at least `minWidth` across
 }
 
+/// Which shared edges get a handle, named after the direction you drag it.
+enum SharedEdgeMode: String, CaseIterable {
+    case both, horizontal, vertical, none
+
+    var title: String {
+        switch self {
+        case .both:       return "Both"
+        case .horizontal: return "Horizontal Only (side by side, drag ↔)"
+        case .vertical:   return "Vertical Only (stacked, drag ↕)"
+        case .none:       return "None"
+        }
+    }
+
+    /// `SharedEdge.vertical` is the divider's own orientation: an upright divider sits
+    /// between side-by-side windows and drags horizontally.
+    func allows(_ edge: SharedEdge) -> Bool {
+        switch self {
+        case .both:       return true
+        case .horizontal: return edge.vertical
+        case .vertical:   return !edge.vertical
+        case .none:       return false
+        }
+    }
+}
+
 extension LayoutEngine {
     /// Every pair of windows that touch: no more than `gap + slack` apart (or overlapping by up
     /// to `overlap`), sharing at least `minOverlap` of the edge. The slack is generous because
