@@ -1,7 +1,7 @@
 import AppKit
 import Carbon.HIToolbox
 
-/// Switch Windows (⌥⇥): like ⌘⇥, but for windows on the current desktop.
+/// Switch Windows (⌥TAB): like ⌘TAB, but for windows on the current desktop.
 ///
 /// Hold the modifier and press Tab to step through the windows, frontmost first; release
 /// the modifier to switch. A quick tap jumps to the previous window. ⇧ steps backwards and
@@ -117,7 +117,7 @@ final class WindowSwitcher {
 
 // MARK: Panel
 
-/// The switcher's strip, laid out like ⌘⇥: one tile per window in a horizontal row, each
+/// The switcher's strip, laid out like ⌘TAB: one tile per window in a horizontal row, each
 /// with the app icon, a small map of the window's position and the window title.
 /// Non-activating, so the app you're in keeps focus until you pick.
 private final class SwitcherPanel: NSPanel {
@@ -200,7 +200,7 @@ private final class SwitcherTile: NSView {
         super.init(frame: frame)
         toolTip = "\(appName) — \(title)"
 
-        // Big app icon, like ⌘⇥, with the position map as a badge in its corner.
+        // Big app icon, like ⌘TAB, with the position map as a badge in its corner.
         let icon = NSImageView(frame: NSRect(x: (frame.width - 72) / 2, y: frame.height - 82, width: 72, height: 72))
         icon.image = app?.icon
         icon.imageScaling = .scaleProportionallyUpOrDown

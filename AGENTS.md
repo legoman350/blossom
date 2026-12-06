@@ -83,7 +83,7 @@ Sources/
   TuckSettings.swift     Per-app auto-tuck mode and new-window setting (UserDefaults)
   SpacesPrefs.swift      Reads Dock "All Desktops" bindings; manual app list fallback
   TerminalLauncher.swift Open Terminal (⌃⌥T): new terminal window on the current desktop
-  WindowSwitcher.swift   Switch Windows (⌥⇥): ⌘⇥-style switcher for this desktop's windows
+  WindowSwitcher.swift   Switch Windows (⌥TAB): ⌘TAB-style switcher for this desktop's windows
   LinkedResize.swift     Divider handle between touching windows: hover, drag, both resize
   DividerHandle.swift    The handle itself (Blossom's own small draggable window)
 Tests/

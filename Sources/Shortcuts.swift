@@ -41,7 +41,7 @@ struct Shortcut: Equatable {
         101: "F9", 109: "F10", 103: "F11", 111: "F12", 105: "F13", 107: "F14", 113: "F15",
     ]
     private static let specialKeys: [UInt16: String] = [
-        36: "↩", 48: "⇥", 49: "Space", 51: "⌫", 117: "⌦", 53: "⎋",
+        36: "↩", 48: "TAB", 49: "Space", 51: "⌫", 117: "⌦", 53: "⎋",
         123: "←", 124: "→", 125: "↓", 126: "↑", 115: "↖", 119: "↘", 116: "⇞", 121: "⇟",
     ]
 
@@ -66,7 +66,8 @@ struct Shortcut: Equatable {
     init?(plist: [String: Any]) {
         guard let code = plist["keyCode"] as? Int, let mods = plist["modifiers"] as? Int,
               let key = plist["key"] as? String else { return nil }
-        self.init(keyCode: UInt32(code), modifiers: UInt32(mods), key: key)
+        // Tab used to be stored as its symbol, which reads as just another arrow.
+        self.init(keyCode: UInt32(code), modifiers: UInt32(mods), key: key == "\u{21E5}" ? "TAB" : key)
     }
 }
 
@@ -75,7 +76,7 @@ enum HotkeyAction: String, CaseIterable {
     case tile, tileOthers, tuckAll, nextLayout, forgetLayout
     case fillSpace  // grow the focused window into the largest empty space
     case openTerminal  // new terminal window on this desktop
-    case switchWindows, switchWindowsBack  // ⌘⇥-style switcher for this desktop's windows
+    case switchWindows, switchWindowsBack  // ⌘TAB-style switcher for this desktop's windows
     // Snap the focused window. Raw values are the persisted keys; don't rename them.
     case snapLeftHalf = "snap.leftHalf", snapRightHalf = "snap.rightHalf"
     case snapTopHalf = "snap.topHalf", snapBottomHalf = "snap.bottomHalf"
@@ -146,10 +147,10 @@ enum HotkeyAction: String, CaseIterable {
         case .forgetLayout:       return nil
         case .fillSpace:          return key(kVK_ANSI_Z, "Z", base)
         case .openTerminal:       return key(kVK_ANSI_T, "T", base)
-        // The exceptions to the shared modifiers: ⌥⇥ mirrors ⌘⇥, one modifier you hold
+        // The exceptions to the shared modifiers: ⌥TAB mirrors ⌘TAB, one modifier you hold
         // while tapping Tab, and releasing it picks the window.
-        case .switchWindows:      return key(kVK_Tab, "⇥", UInt32(optionKey))
-        case .switchWindowsBack:  return key(kVK_Tab, "⇥", UInt32(optionKey | shiftKey))
+        case .switchWindows:      return key(kVK_Tab, "TAB", UInt32(optionKey))
+        case .switchWindowsBack:  return key(kVK_Tab, "TAB", UInt32(optionKey | shiftKey))
         case .snapLeftHalf:       return key(kVK_LeftArrow, "←", base)
         case .snapRightHalf:      return key(kVK_RightArrow, "→", base)
         case .snapTopHalf:        return key(kVK_UpArrow, "↑", base)
