@@ -154,7 +154,8 @@ others, or quit the other app.
   press after you move, resize, open or close a window settles again; a press with nothing
   changed restores the original layout.
 - At most 8 windows are tiled; any beyond that are left alone.
-- Works on the display holding the focused window.
+- Works on the display holding the focused window. Each desktop and display keeps its own saved
+  layout, so tiling or restoring one leaves the others alone.
 - Full-screen windows are skipped. Windows that can't be resized are placed at their own
   size, centered in a cell.
 - Minimum window sizes are learned per app, and stubborn windows get bigger cells. Windows

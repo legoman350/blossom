@@ -197,6 +197,8 @@ app freezes the whole tiling operation.
   before the handle shows. The handle floats above everything, so it must only cover the
   parts of the border no other window hides (`visibleSegments`); what's in front comes from
   the CGWindowList order, since the cache lacks panels and Blossom's own windows.
+  Minimum sizes are learned only after the drag ends: mid-drag, a slow app reads back its old
+  size, and `MinSizeCache` never shrinks.
 - The tray refreshes on a 3-second poll: there's no notification for Dock "Assign To"
   changes.
 
@@ -207,6 +209,9 @@ app freezes the whole tiling operation.
   "forget snapshot" menu command instead. **Exception: the Settle layout**, where a press
   after a window was moved, resized, opened or closed settles again (keeping the original
   snapshot) and only a press with nothing changed restores. The user asked for this.
+- **One saved layout per desktop and display.** There's no public way to identify a desktop, so
+  `Tiler.savedLayout(for:)` recognizes a tiled one by its windows: at least half of those
+  showing anywhere must be here. Restore, re-tile and forget act on that layout only.
 - **All windows, not one per app.** Exposé-like.
 - **Windows that closed while tiled** are skipped on restore, silently.
 - **Windows that opened while tiled** have no saved frame; leave them alone on restore.

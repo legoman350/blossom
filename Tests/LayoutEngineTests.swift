@@ -456,6 +456,12 @@ struct LayoutEngineTests {
         let clampedMove = LayoutEngine.moveDivider(before: [(leftWin, .zero)], after: [(rightWin, CGSize(width: 600, height: 0))],
                                                    vertical: true, delta: 300)
         check(clampedMove.delta == 108 && clampedMove.after.first?.width == 600, "divider: clamped to the minimum, got \(clampedMove)")
+        // Already below its minimum: no jump on the first pixel, may grow, can't shrink.
+        for (delta, expected) in [(CGFloat(1), CGFloat(1)), (-50, 0), (0, 0), (40, 40)] {
+            let small = LayoutEngine.moveDivider(before: [(CGRect(x: 0, y: 0, width: 300, height: 500), CGSize(width: 600, height: 0))],
+                                                 after: [(CGRect(x: 308, y: 0, width: 1000, height: 500), .zero)], vertical: true, delta: delta)
+            check(small.delta == expected, "divider: below minimum, delta \(delta) gave \(small.delta)")
+        }
         let up = LayoutEngine.moveDivider(before: [(CGRect(x: 0, y: 0, width: 100, height: 400), .zero)],
                                           after: [(CGRect(x: 0, y: 408, width: 100, height: 400), .zero)], vertical: false, delta: -50)
         check(up.before.first?.height == 350 && up.after.first?.minY == 358 && up.after.first?.height == 450, "divider: horizontal divider, got \(up)")

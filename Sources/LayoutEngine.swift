@@ -779,9 +779,11 @@ extension LayoutEngine {
                             vertical: Bool, delta: CGFloat) -> (delta: CGFloat, before: [CGRect], after: [CGRect]) {
         func length(_ r: CGRect) -> CGFloat { vertical ? r.width : r.height }
         func minimum(_ s: CGSize) -> CGFloat { vertical ? s.width : s.height }
-        let lowest = before.map { minimum($0.minSize) - length($0.frame) }.max() ?? -.infinity
-        let highest = after.map { length($0.frame) - minimum($0.minSize) }.min() ?? .infinity
-        let d = lowest > highest ? 0 : min(max(delta, lowest), highest)
+        // Not moving is always allowed. A window can already be smaller than its minimum (they're
+        // learned per app, from its largest-minimum window); it just can't shrink further.
+        let lowest = min(0, before.map { minimum($0.minSize) - length($0.frame) }.max() ?? -.infinity)
+        let highest = max(0, after.map { length($0.frame) - minimum($0.minSize) }.min() ?? .infinity)
+        let d = min(max(delta, lowest), highest)
         let b = before.map { item -> CGRect in
             var r = item.frame
             if vertical { r.size.width += d } else { r.size.height += d }

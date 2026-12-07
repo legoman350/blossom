@@ -87,7 +87,25 @@ enum AX {
         }
     }
 
+    static func app(of element: AXUIElement) -> NSRunningApplication? {
+        var pid: pid_t = 0
+        guard AXUIElementGetPid(element, &pid) == .success else { return nil }
+        return NSRunningApplication(processIdentifier: pid)
+    }
+
+    /// The window is open on some desktop: not closed, minimized, or in a hidden app.
+    static func isShowing(_ element: AXUIElement) -> Bool {
+        guard let app = app(of: element), !app.isHidden else { return false }
+        AXUIElementSetMessagingTimeout(element, messagingTimeout)
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, kAXMinimizedAttribute as CFString, &value) == .success else { return false }
+        return (value as? Bool) != true
+    }
+
     static func frame(of element: AXUIElement) -> CGRect? {
+        // Set here too, not only where elements are created: the timeout belongs to this
+        // element object, and the ones AXObserver callbacks deliver start with the long default.
+        AXUIElementSetMessagingTimeout(element, messagingTimeout)
         var posRef: CFTypeRef?, sizeRef: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, kAXPositionAttribute as CFString, &posRef) == .success,
               AXUIElementCopyAttributeValue(element, kAXSizeAttribute as CFString, &sizeRef) == .success,

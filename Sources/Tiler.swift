@@ -7,6 +7,7 @@ import ApplicationServices
 /// windows while tiled, restore still puts them back. That's deliberate.
 /// The exception is the Settle layout: there a press after something changed settles again,
 /// and only a press with nothing changed restores.
+/// There's one snapshot per desktop and display, so tiling one never touches another.
 final class Tiler {
     private static let gapKey = "tileGap"
     static let gapRange: ClosedRange<CGFloat> = 0...12
@@ -24,26 +25,37 @@ final class Tiler {
     /// Changes the gap; re-tiles straight away if already tiled (see `setStyle`).
     func setGap(_ gap: CGFloat) {
         Self.gap = gap
-        if snapshot != nil, Permissions.isTrusted() { tile(aroundFocused: lastTileAroundFocused) }
+        retileIfTiled()
     }
 
-    private var snapshot: [(element: AXUIElement, frame: CGRect)]?
-
-    var hasSnapshot: Bool { snapshot != nil }
-
-    /// Settle only: every window that was on the screen after the last tile, and where it
-    /// ended up (read back, not asked for). Tells "still settled" from "something changed".
-    private var settled: [(element: AXUIElement, frame: CGRect)] = []
+    /// One tiled desktop on one display.
+    private final class SavedLayout {
+        /// Where each tiled window was before tiling.
+        var originals: [(element: AXUIElement, bundleID: String?, frame: CGRect)] = []
+        /// Settle only: every window that was on the screen after the last tile, and where it
+        /// ended up (read back, not asked for). Tells "still settled" from "something changed".
+        var settled: [(element: AXUIElement, frame: CGRect)] = []
+        /// Whether it came from "Tile Others", so a style, gap or float-mode change re-tiles
+        /// the same way.
+        var aroundFocused = false
+    }
+    private var layouts: [SavedLayout] = []
 
     /// Moves smaller than this don't count as a change: some apps adjust their own size a
     /// little after being resized.
     private static let settledTolerance: CGFloat = 10
 
-    /// Whether the next press of either tiling hotkey restores (rather than tiles).
-    var willRestore: Bool { snapshot != nil && !(style == .settle && changedSinceSettling()) }
+    /// For the menu: is this desktop tiled, and would the next press of either tiling hotkey
+    /// restore it? They differ only in Settle, after a change.
+    var state: (tiled: Bool, restores: Bool) {
+        guard let saved = savedLayout() else { return (false, false) }
+        return (true, restoresNext(saved))
+    }
+
+    private func restoresNext(_ saved: SavedLayout) -> Bool { !(style == .settle && changed(since: saved.settled)) }
 
     /// Was a window opened, closed, moved or resized since the last settle?
-    private func changedSinceSettling() -> Bool {
+    private func changed(since settled: [(element: AXUIElement, frame: CGRect)]) -> Bool {
         guard let screen = focusedScreen() else { return false }
         let now = nonFloatingWindows(on: screen)
         guard now.count == settled.count else { return true }
@@ -55,6 +67,38 @@ final class Tiler {
                     && abs($0.frame.minY - window.frame.minY) <= t && abs($0.frame.maxY - window.frame.maxY) <= t
             }
         }
+    }
+
+    private func retileIfTiled() {
+        guard Permissions.isTrusted(), let saved = savedLayout() else { return }
+        tile(aroundFocused: saved.aroundFocused)
+    }
+
+    /// The saved layout of the desktop and display you're on, if it's tiled.
+    private func savedLayout() -> SavedLayout? {
+        guard !layouts.isEmpty, let screen = focusedScreen() else { return nil }
+        return savedLayout(for: windows(on: screen))
+    }
+
+    /// macOS has no public way to ask which desktop this is, so a tiled desktop is recognized
+    /// by its windows: at least half of the layout's windows that are showing anywhere must be
+    /// in `here`. Half, because you can drag one to another desktop or display. Closed,
+    /// minimized and hidden windows don't count either way. Floating apps' windows are on every
+    /// desktop and prove nothing, unless the layout has no others.
+    private func savedLayout(for here: [TileableWindow]) -> SavedLayout? {
+        let floating = SpacesPrefs.floatingBundleIDs()
+        var best: (layout: SavedLayout, matches: Int)?
+        for layout in layouts {
+            let fixed = layout.originals.filter { !($0.bundleID.map { floating.contains($0.lowercased()) } ?? false) }
+            let candidates = fixed.isEmpty ? layout.originals : fixed
+            let matches = candidates.filter { c in here.contains { CFEqual($0.element, c.element) } }.count
+            guard matches > (best?.matches ?? 0) else { continue }
+            let elsewhere = candidates.filter { c in
+                !here.contains { CFEqual($0.element, c.element) } && AX.isShowing(c.element)
+            }.count
+            if matches >= elsewhere { best = (layout, matches) }
+        }
+        return best?.layout
     }
 
     private func windows(on screen: NSScreen) -> [TileableWindow] {
@@ -86,7 +130,7 @@ final class Tiler {
     /// Switches float mode; re-tiles straight away if already tiled (see `setStyle`).
     func setFloatMode(_ mode: FloatMode) {
         floatMode = mode
-        if snapshot != nil, Permissions.isTrusted() { tile(aroundFocused: lastTileAroundFocused) }
+        retileIfTiled()
     }
 
     private static let autoTileOthersKey = "autoTileOthersAfterSnap"
@@ -98,20 +142,13 @@ final class Tiler {
         set { UserDefaults.standard.set(newValue, forKey: Self.autoTileOthersKey) }
     }
 
-    /// Whether the current tiled state came from "Tile Others", so a style or float-mode
-    /// change while tiled re-tiles the same way.
-    private var lastTileAroundFocused = false
-
     /// The Tile Others hotkey: a strict toggle like `toggle()`. Untiled → leave the focused
     /// window where it is and tile every other window beside it. Tiled (either way) →
     /// restore. ⌃⌥A and ⌃⌥Q restore the same snapshot.
     func toggleTileOthers() {
         guard Permissions.isTrusted(prompt: true) else { return }
-        if let saved = snapshot, willRestore {
+        if let saved = savedLayout(), restoresNext(saved) {
             restore(saved)
-            snapshot = nil
-            settled = []
-            lastTileAroundFocused = false
         } else {
             tile(aroundFocused: true)
         }
@@ -135,24 +172,22 @@ final class Tiler {
     /// from before the first tile, not the previous style.
     func setStyle(_ newStyle: LayoutStyle) {
         style = newStyle
-        if snapshot != nil, Permissions.isTrusted() { tile(aroundFocused: lastTileAroundFocused) }
+        retileIfTiled()
     }
 
     func toggle() {
         guard Permissions.isTrusted(prompt: true) else { return }
-        if let saved = snapshot, willRestore {
+        if let saved = savedLayout(), restoresNext(saved) {
             restore(saved)
-            snapshot = nil
-            settled = []
-            lastTileAroundFocused = false
         } else {
             tile(aroundFocused: false)
         }
     }
 
+    /// Forgets this desktop's saved layout. Others keep theirs.
     func forgetSnapshot() {
-        snapshot = nil
-        settled = []
+        guard let saved = savedLayout() else { return }
+        layouts.removeAll { $0 === saved }
     }
 
     private func tile(aroundFocused: Bool) {
@@ -170,6 +205,7 @@ final class Tiler {
         // Phase 1: only the display with keyboard focus. Windows are frontmost first, so if
         // there are more than the cap, the ones buried at the back are left alone.
         let onScreen = windows(on: screen)
+        let saved = savedLayout(for: onScreen) ?? SavedLayout()
 
         // Floating windows are pulled out before the cap, so they don't use up any of the
         // 8 slots. They never enter the snapshot, so restore never moves them either.
@@ -208,7 +244,6 @@ final class Tiler {
                 return
             }
         }
-        lastTileAroundFocused = aroundFocused
 
         // Minimums known before we start: learned on earlier presses, or the window's own
         // size if it can't be resized at all.
@@ -261,23 +296,28 @@ final class Tiler {
         // Re-tiling (a style change while tiled) keeps the frames already in the snapshot:
         // those are the originals. Only windows tiled for the first time add their current
         // frame.
-        var saved = snapshot ?? []
         for (i, window) in windows.enumerated() where actual[i] != nil {
-            if !saved.contains(where: { CFEqual($0.element, window.element) }) {
-                saved.append((window.element, window.frame))
+            if !saved.originals.contains(where: { CFEqual($0.element, window.element) }) {
+                saved.originals.append((window.element, window.bundleID, window.frame))
             }
+            // Dragged here from another tiled desktop or display: it belongs to this one now.
+            for other in layouts where other !== saved { other.originals.removeAll { CFEqual($0.element, window.element) } }
         }
+        // Drop layouts with nothing left to restore. Judged by whether the apps are running, not
+        // by asking the windows: one that's slow to answer must not lose its saved place.
+        layouts.removeAll { $0 !== saved && $0.originals.allSatisfy { AX.app(of: $0.element) == nil } }
 
         // If nothing moved, stay untiled. Otherwise the next press would "restore" nothing
         // and the user would have to press twice to tile.
-        if saved.isEmpty {
+        if saved.originals.isEmpty {
             NSSound.beep()
-        } else {
-            snapshot = saved
+            return
         }
+        if !layouts.contains(where: { $0 === saved }) { layouts.append(saved) }
+        saved.aroundFocused = aroundFocused
         // Read from the windows we already have, not a fresh enumeration: just after a move the
         // window server's list lags behind Accessibility and windows would fail to match up.
-        settled = style == .settle ? onScreen.filter { !isFloating($0) }.map { ($0.element, AX.frame(of: $0.element) ?? $0.frame) } : []
+        saved.settled = style == .settle ? onScreen.filter { !isFloating($0) }.map { ($0.element, AX.frame(of: $0.element) ?? $0.frame) } : []
     }
 
     /// If the window came back more than 2px larger than asked in either dimension, the
@@ -289,10 +329,11 @@ final class Tiler {
         return (w > 0 || h > 0) ? CGSize(width: w, height: h) : nil
     }
 
-    private func restore(_ saved: [(element: AXUIElement, frame: CGRect)]) {
+    private func restore(_ saved: SavedLayout) {
+        layouts.removeAll { $0 === saved }
         // Windows closed while tiled fail the write and are skipped silently. Windows
         // opened while tiled aren't in the snapshot, so they're left where they are.
-        for entry in saved {
+        for entry in saved.originals {
             AX.setFrame(entry.element, entry.frame)
         }
     }

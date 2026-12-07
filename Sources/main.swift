@@ -77,7 +77,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func refreshMenu() {
-        let tiled = tiler.hasSnapshot, restores = tiler.willRestore  // differ in Settle after a change
+        let (tiled, restores) = tiler.state  // differ in Settle after a change
         toggleItem.attributedTitle = titled(restores ? "Restore Layout" : "Tile Windows", .tile)
         tileOthersItem.attributedTitle = titled("Tile Others", .tileOthers)
         tileOthersItem.isHidden = restores  // when it would restore, "Restore Layout" above covers both keys

@@ -39,6 +39,7 @@ final class LinkedResize {
     private struct Cached {
         let element: AXUIElement
         let bundleID: String?
+        let canResize: Bool
         var frame: CGRect
     }
 
@@ -56,12 +57,14 @@ final class LinkedResize {
     private var lastCoverCheck = Date.distantPast
 
     // The drag in progress.
-    private struct Side { let element: AXUIElement; let frame: CGRect; let minSize: CGSize }
+    private struct Side { let element: AXUIElement; let bundleID: String?; let frame: CGRect; var minSize: CGSize }
     private var before: [Side] = []
     private var after: [Side] = []
     private var dragStrip: CGRect = .zero
     private var dragVertical = true
     private var pendingDelta: CGFloat?
+    private var lastDelta: CGFloat = 0
+    private var dragCount = 0  // tells the check after a drag whether a newer one has started
     private var writeTimer: Timer?
 
     /// How close the cursor must come to the gap for the handle to appear.
@@ -82,8 +85,10 @@ final class LinkedResize {
             self?.unobserve(app.processIdentifier)
             self?.refreshSoon()
         }
-        center.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] _ in
+        center.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
             guard let self else { return }
+            // Apps that weren't ready to be observed when they launched get another chance.
+            if self.started, let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication { self.observe(app) }
             if !self.started { self.start() } else { self.refreshCache() }  // retries once Accessibility is granted
         }
         for name in [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didHideApplicationNotification,
@@ -120,7 +125,7 @@ final class LinkedResize {
 
     func refreshCache() {
         guard started, !handle.isDragging else { return }
-        cache = WindowEnumerator.tileableWindows().map { Cached(element: $0.element, bundleID: $0.bundleID, frame: $0.frame) }
+        cache = WindowEnumerator.tileableWindows().map { Cached(element: $0.element, bundleID: $0.bundleID, canResize: $0.canResize, frame: $0.frame) }
         lastRefresh = Date()
         recomputeShared()
     }
@@ -131,7 +136,21 @@ final class LinkedResize {
         let mode = Self.mode
         shared = LayoutEngine.sharedEdges(cache.map(\.frame), gap: Tiler.gap)
             .filter { mode.allows($0) && screens[$0.first] == screens[$0.second] }
+        // No handle if dragging it would involve a window that can't resize (Calculator): the
+        // others would slide over it or away from it.
+        shared = shared.filter { edge in
+            let line = line(of: edge)
+            return (line.before + line.after).allSatisfy { cache[$0].canResize }
+        }
         if let shown, !shared.contains(shown) { hideHandle() }
+    }
+
+    /// The windows a drag on `edge` resizes. Only on its own screen: borders on two displays
+    /// can line up by coincidence.
+    private func line(of edge: SharedEdge) -> (before: [Int], after: [Int]) {
+        let screen = Geometry.screen(containing: cache[edge.first].frame)
+        return LayoutEngine.line(of: edge, in: cache.map(\.frame),
+                                 shared: shared.filter { Geometry.screen(containing: cache[$0.first].frame) == screen })
     }
 
     /// One refresh shortly, however many notifications ask for it.
@@ -161,7 +180,9 @@ final class LinkedResize {
         // Registered on the app, so they cover every window it has now or opens later.
         for name in [kAXWindowResizedNotification, kAXWindowMovedNotification, kAXWindowCreatedNotification,
                      kAXWindowMiniaturizedNotification, kAXWindowDeminiaturizedNotification] {
-            AXObserverAddNotification(observer, appElement, name as CFString, refcon)
+            let error = AXObserverAddNotification(observer, appElement, name as CFString, refcon)
+            // Still launching: don't keep a deaf observer. Tried again when the app activates.
+            if error == .cannotComplete { return }
         }
         CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .defaultMode)
         observers[pid] = observer
@@ -203,7 +224,12 @@ final class LinkedResize {
             // A window can come to the front while the cursor rests on the handle.
             guard Date().timeIntervalSince(lastCoverCheck) > Self.showRefresh, let shown else { return }
             lastCoverCheck = Date()
-            covering = windowsInFront(of: [cache[shown.first], cache[shown.second]])
+            guard let inFront = windowsInFront(of: [cache[shown.first], cache[shown.second]]) else {
+                hideHandle()  // one of the two closed, moved or was hidden
+                refreshCache()
+                return
+            }
+            covering = inFront
             let parts = LayoutEngine.visibleSegments(of: shown.strip, vertical: shown.vertical, covering: covering)
             if !parts.contains(shownPart) { hideHandle() }  // the next tick shows what's left
             return
@@ -233,7 +259,7 @@ final class LinkedResize {
     /// another window is in front.
     private func edge(at point: CGPoint) -> (edge: SharedEdge, visible: CGRect, covering: [CGRect])? {
         for edge in shared where Self.isOn(edge.strip, vertical: edge.vertical, point, slop: Self.hoverSlop) {
-            let covering = windowsInFront(of: [cache[edge.first], cache[edge.second]])
+            guard let covering = windowsInFront(of: [cache[edge.first], cache[edge.second]]) else { continue }
             if let visible = LayoutEngine.visibleSegments(of: edge.strip, vertical: edge.vertical, covering: covering)
                 .first(where: { Self.isOn($0, vertical: edge.vertical, point, slop: Self.hoverSlop) }) {
                 return (edge, visible, covering)
@@ -251,27 +277,30 @@ final class LinkedResize {
     /// Frames of everything in front of at least one of `windows`. From the window server's
     /// list rather than the cache, because the cache only has windows Blossom can move: it
     /// misses always-on-top panels and Blossom's own Settings window. No permission needed.
-    private func windowsInFront(of windows: [Cached]) -> [CGRect] {
+    /// nil if any of `windows` isn't on screen where the cache says it is.
+    private func windowsInFront(of windows: [Cached]) -> [CGRect]? {
         let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
-        guard !windows.isEmpty, let info = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else { return [] }
-        let targets = windows.map { window -> (pid: pid_t, frame: CGRect) in
+        guard let info = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else { return nil }
+        var targets = windows.map { window -> (pid: pid_t, frame: CGRect) in
             var pid: pid_t = 0
             AXUIElementGetPid(window.element, &pid)
             return (pid, window.frame)
         }
         let screens = NSScreen.screens.map { Geometry.axRect(fromCocoa: $0.frame) }
-        var inFront: [CGRect] = []   // since the start of the list (frontmost first)
-        var result: [CGRect] = []    // up to the furthest back of `windows` found so far
+        var inFront: [CGRect] = []  // the list is frontmost first
         for entry in info {
             guard let dict = entry[kCGWindowBounds as String] as? NSDictionary, let frame = CGRect(dictionaryRepresentation: dict),
                   let pid = entry[kCGWindowOwnerPID as String] as? pid_t, let layer = entry[kCGWindowLayer as String] as? Int,
                   pid != getpid() || layer == 0  // our handle, maybe still fading out; Settings (layer 0) does count
             else { continue }
-            if layer == 0, targets.contains(where: {
+            if layer == 0, let found = targets.firstIndex(where: {
                 $0.pid == pid && abs($0.frame.minX - frame.minX) <= 4 && abs($0.frame.maxX - frame.maxX) <= 4
                     && abs($0.frame.maxY - frame.maxY) <= 4
             }) {
-                result = inFront
+                // Each matches once: the same app can have another window with the same frame
+                // further back, and what's in front of that one doesn't matter.
+                targets.remove(at: found)
+                if targets.isEmpty { return inFront }
                 continue
             }
             // Layers from 20 up are the Dock, menu bar and menus. Invisible windows and
@@ -280,7 +309,7 @@ final class LinkedResize {
                   layer == 0 || !screens.contains(where: { frame.contains($0) }) else { continue }
             inFront.append(frame)
         }
-        return result
+        return nil
     }
 
     private func hideHandle() {
@@ -291,11 +320,18 @@ final class LinkedResize {
     // MARK: Drag
 
     private func beginDrag() {
+        // First, so a press on a handle that's already fading out can't move the windows of the
+        // previous drag.
+        dragCount += 1
+        before = []
+        after = []
+        pendingDelta = nil
+        lastDelta = 0
         guard let shown else { return }
-        let line = LayoutEngine.line(of: shown, in: cache.map(\.frame), shared: shared)
+        let line = line(of: shown)
         func side(_ i: Int) -> Side {
             let learned = MinSizeCache.minSize(for: cache[i].bundleID)
-            return Side(element: cache[i].element, frame: cache[i].frame,
+            return Side(element: cache[i].element, bundleID: cache[i].bundleID, frame: cache[i].frame,
                         minSize: CGSize(width: max(100, learned.width), height: max(100, learned.height)))
         }
         // Windows about to be resized don't hide the border, whatever their stacking order.
@@ -332,6 +368,7 @@ final class LinkedResize {
     private func apply() {
         guard let delta = pendingDelta else { return }
         pendingDelta = nil
+        lastDelta = delta
         let result = clamped(delta)
         for (side, frame) in zip(before, result.before) { AX.setFrame(side.element, frame) }
         for (side, frame) in zip(after, result.after) { AX.setFrame(side.element, frame) }
@@ -341,11 +378,45 @@ final class LinkedResize {
         apply()  // the last position, if it hadn't been written yet
         writeTimer?.invalidate()
         writeTimer = nil
-        before = []
-        after = []
         shown = nil
         handle.hide()
-        // Let the last writes land, then re-read; the handle comes back on the next hover.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in self?.refreshCache() }
+        // Let the last writes land, then check them and re-read; the handle comes back on the
+        // next hover.
+        let drag = dragCount
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+            guard let self, self.dragCount == drag else { return }
+            self.correctForMinimums()
+            self.before = []
+            self.after = []
+            self.refreshCache()
+        }
+    }
+
+    /// A window that stayed larger than asked has a minimum size we didn't know, and its
+    /// neighbor now overlaps it. Learn the minimum and put the border where both fit.
+    /// Only after the drag: during it, a slow app reads back its old size, which would be
+    /// learned as a minimum, for good.
+    private func correctForMinimums() {
+        guard lastDelta != 0 else { return }
+        let asked = clamped(lastDelta)
+        var learned = false
+        func check(_ sides: inout [Side], _ frames: [CGRect]) {
+            for i in sides.indices {
+                guard let got = AX.frame(of: sides[i].element) else { continue }
+                let extra = dragVertical ? got.width - frames[i].width : got.height - frames[i].height
+                // Only a window we tried to shrink can have hit its minimum.
+                let shrunk = dragVertical ? frames[i].width < sides[i].frame.width : frames[i].height < sides[i].frame.height
+                guard extra > 2, shrunk else { continue }
+                let minimum = dragVertical ? CGSize(width: got.width, height: 0) : CGSize(width: 0, height: got.height)
+                MinSizeCache.learn(minimum, for: sides[i].bundleID)
+                sides[i].minSize = CGSize(width: max(sides[i].minSize.width, minimum.width), height: max(sides[i].minSize.height, minimum.height))
+                learned = true
+            }
+        }
+        check(&before, asked.before)
+        check(&after, asked.after)
+        guard learned else { return }
+        pendingDelta = lastDelta
+        apply()
     }
 }
