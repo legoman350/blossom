@@ -106,12 +106,22 @@ final class Tiler {
         return WindowEnumerator.tileableWindows().filter { rect.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }
     }
 
-    /// Lowercased bundle IDs of the apps tiling treats as floating.
-    private var floatingIDs: Set<String> { floatMode == .tileNormally ? [] : Set(SpacesPrefs.floatingBundleIDs()) }
+    /// How tiling treats each floating app, by lowercased bundle ID: its own choice, or the
+    /// Floating windows setting.
+    private func floatModes() -> [String: FloatMode] {
+        let chosen = TuckSettings.floatModes(), fallback = floatMode
+        return Dictionary(uniqueKeysWithValues: SpacesPrefs.floatingBundleIDs().map { ($0, chosen[$0] ?? fallback) })
+    }
 
     private func nonFloatingWindows(on screen: NSScreen) -> [TileableWindow] {
-        let floating = floatingIDs
-        return windows(on: screen).filter { !($0.bundleID.map { floating.contains($0.lowercased()) } ?? false) }
+        let modes = floatModes()
+        return windows(on: screen).filter { Self.isTiled($0, modes) }
+    }
+
+    /// Ordinary windows, and floating apps set to be tiled like them.
+    private static func isTiled(_ window: TileableWindow, _ modes: [String: FloatMode]) -> Bool {
+        let mode = window.bundleID.flatMap { modes[$0.lowercased()] }
+        return mode == nil || mode == .tileNormally
     }
 
     private static let styleKey = "layoutStyle"
@@ -121,7 +131,8 @@ final class Tiler {
     /// cramped to tile into. We use the whole screen instead and let the floats overlap.
     static let minFreeShare: CGFloat = 0.4
 
-    /// How tiling treats floating apps (All Desktops in the Dock, or the manual list).
+    /// How tiling treats floating apps (All Desktops in the Dock, or the manual list) that
+    /// don't have their own choice in `TuckSettings`.
     var floatMode: FloatMode {
         get { UserDefaults.standard.string(forKey: Self.floatModeKey).flatMap(FloatMode.init(rawValue:)) ?? .ignore }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: Self.floatModeKey) }
@@ -130,6 +141,12 @@ final class Tiler {
     /// Switches float mode; re-tiles straight away if already tiled (see `setStyle`).
     func setFloatMode(_ mode: FloatMode) {
         floatMode = mode
+        retileIfTiled()
+    }
+
+    /// Sets one app's own choice (nil: follow the setting above); re-tiles if already tiled.
+    func setFloatMode(_ mode: FloatMode?, for bundleID: String) {
+        TuckSettings.setFloatMode(mode, for: bundleID)
         retileIfTiled()
     }
 
@@ -209,20 +226,21 @@ final class Tiler {
 
         // Floating windows are pulled out before the cap, so they don't use up any of the
         // 8 slots. They never enter the snapshot, so restore never moves them either.
-        let floatingIDs = self.floatingIDs
-        let isFloating = { (w: TileableWindow) in w.bundleID.map { floatingIDs.contains($0.lowercased()) } ?? false }
+        let modes = floatModes()
+        let isFloating = { (w: TileableWindow) in !Self.isTiled(w, modes) }
+        // The floats to keep clear of. "Leave Alone" ones aren't: they just overlap.
+        let obstacles = onScreen.filter { $0.bundleID.flatMap { modes[$0.lowercased()] } == .tileAround }
         let isFocused = { (w: TileableWindow) in focused.map { CFEqual($0, w.element) } ?? false }
         let windows = Array(onScreen.filter { !isFloating($0) && !isFocused($0) }.prefix(LayoutEngine.maxWindows))
 
         // Tile around: lay out in the largest rectangle the floating windows leave free.
         // Tucked (hidden) or minimized floats aren't on screen, so they don't take space.
         var area = usable
-        if floatMode == .tileAround {
-            let obstacles = onScreen.filter(isFloating).map(\.frame)
-            let free = LayoutEngine.freeArea(in: usable, avoiding: obstacles)
+        if !obstacles.isEmpty {
+            let free = LayoutEngine.freeArea(in: usable, avoiding: obstacles.map(\.frame))
             if free.width * free.height >= Self.minFreeShare * usable.width * usable.height {
                 area = free
-            } else if !obstacles.isEmpty {
+            } else {
                 NSLog("Blossom: floating window leaves too little room; tiling full screen")
             }
         }
@@ -231,7 +249,7 @@ final class Tiler {
         // the floats if that leaves room; otherwise avoid just the focused window. If even
         // that leaves nothing usable (the focused window is maximized), do nothing.
         if let focusedFrame {
-            let floats = floatMode == .tileAround ? onScreen.filter(isFloating).map(\.frame) : []
+            let floats = obstacles.map(\.frame)
             let withFloats = LayoutEngine.freeArea(in: usable, avoiding: floats + [focusedFrame])
             let focusedOnly = LayoutEngine.freeArea(in: usable, avoiding: [focusedFrame])
             if withFloats.width * withFloats.height >= Self.minFreeShare * focusedOnly.width * focusedOnly.height,

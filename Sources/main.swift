@@ -66,6 +66,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             hotkeys.setHandler(for: action) { [weak self] in self?.performSnap(action) }
         }
         hotkeys.registerAll()
+        tuck.tiler = tiler
         tuck.start()
 
         _ = Permissions.isTrusted(prompt: true)

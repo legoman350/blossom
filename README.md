@@ -141,7 +141,8 @@ others, or quit the other app.
 | **⌃⌥Q** | Tile Others: keep the focused window where it is and tile the rest beside it. Press again (or ⌃⌥A) to restore |
 | Menu → Forget Saved Layout | Drop the saved layout so the next press tiles afresh |
 | Menu → Layout | Grid, Master + Stack (frontmost window gets 60%), Columns, Smart Columns, or Settle |
-| Settings → Floating windows | Leave floating apps alone (default, others may overlap them), tile around them, or tile them like others |
+| Settings → Floating windows | Leave floating apps alone (default, others may overlap them), tile around them, or tile them like others. The default for every floating app |
+| Right-click a floating app's icon → When Tiling | The same choice for that app only (also in Settings → Floating Apps) |
 
 - One window fills the screen, two split it in half, and more use a near-square grid.
 - **Smart Columns** sets up columns first: 3 on an ultrawide screen (wider than 16:9),
@@ -160,7 +161,9 @@ others, or quit the other app.
   size, centered in a cell.
 - Minimum window sizes are learned per app, and stubborn windows get bigger cells. Windows
   overlap only when nothing fits.
-- Floating apps (below) are never tiled. By default they're left where they are and other windows may tile underneath them. Choose *Tile Around Them* in Settings to keep the space they use clear.
+- Floating apps (below) aren't tiled by default: they're left where they are and other windows
+  may tile underneath them. *Tile Around Them* keeps the space they use clear, and *Tile Like
+  Others* tiles them too. Set it for all of them, or per app.
 
 **Divider handle.** Hover over the border between two windows that touch and it lights up
 with a handle in its middle, like iPad's Split View. Drag it and both windows resize; after

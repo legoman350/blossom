@@ -231,6 +231,8 @@ app freezes the whole tiling operation.
     the visible floats leave free. If that's under 40% of the screen (a float mid-screen),
     tile full screen and accept the overlap. Tucked (hidden) floats take no space.
   - *Tile Like Others*: floats are tiled like any other window.
+  - Each floating app can override the setting (its icon's *When Tiling* menu, or Settings →
+    Floating Apps). Stored in `TuckSettings.floatModes`; no entry means follow the setting.
 
 ## Phases
 

@@ -8,6 +8,9 @@ import AppKit
 /// is moved between desktops; it is visibility only, which is fully supported API.
 final class TuckController: NSObject {
 
+    /// For the per-app "When Tiling" menu: the default mode, and re-tiling after a change.
+    weak var tiler: Tiler?
+
     private var entries: [String: TrayEntry] = [:]  // canonical (running app's) bundleID -> entry
     private var refreshTimer: Timer?
     private var lastClickAt: TimeInterval = 0
@@ -231,6 +234,24 @@ final class TuckController: NSObject {
         autoParent.submenu = autoMenu
         menu.addItem(autoParent)
 
+        // Whether tiling moves this app, works around it or ignores it.
+        if let tiler {
+            let chosen = TuckSettings.floatMode(for: bundleID)
+            let tilingParent = NSMenuItem(title: "When Tiling", action: nil, keyEquivalent: "")
+            let tilingMenu = NSMenu()
+            let defaultItem = item("Default: \(tiler.floatMode.title)", #selector(menuSetFloatMode(_:)), [bundleID])
+            defaultItem.state = chosen == nil ? .on : .off
+            tilingMenu.addItem(defaultItem)
+            tilingMenu.addItem(.separator())
+            for mode in FloatMode.allCases {
+                let modeItem = item(mode.title, #selector(menuSetFloatMode(_:)), [bundleID, mode.rawValue])
+                modeItem.state = mode == chosen ? .on : .off
+                tilingMenu.addItem(modeItem)
+            }
+            tilingParent.submenu = tilingMenu
+            menu.addItem(tilingParent)
+        }
+
         let newWindowItem = item("Open a new window when app has none", #selector(menuToggleAutoRequestWindow(_:)), bundleID)
         newWindowItem.state = TuckSettings.isAutoRequestNewWindowEnabled(for: bundleID) ? .on : .off
         menu.addItem(newWindowItem)
@@ -259,6 +280,12 @@ final class TuckController: NSObject {
         guard let pair = sender.representedObject as? [String], pair.count == 2,
               let mode = TuckSettings.AutoTuckMode(rawValue: pair[1]) else { return }
         TuckSettings.setAutoTuckMode(mode, for: pair[0])
+    }
+
+    /// [bundleID, mode], or just [bundleID] for the default.
+    @objc private func menuSetFloatMode(_ sender: NSMenuItem) {
+        guard let choice = sender.representedObject as? [String], let bundleID = choice.first else { return }
+        tiler?.setFloatMode(choice.count > 1 ? FloatMode(rawValue: choice[1]) : nil, for: bundleID)
     }
 
     @objc private func menuToggleAutoRequestWindow(_ sender: NSMenuItem) {

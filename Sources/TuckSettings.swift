@@ -61,6 +61,26 @@ enum TuckSettings {
         UserDefaults.standard.set(modes, forKey: modesKey)
     }
 
+    // MARK: How tiling treats the app (default: the Floating windows setting)
+
+    private static let floatModesKey = "appFloatModes"  // [lowercased bundleID: FloatMode]
+
+    /// nil means the app follows the Floating windows setting.
+    static func floatMode(for bundleID: String) -> FloatMode? {
+        floatModes()[bundleID.lowercased()]
+    }
+
+    /// Every app with its own choice, by lowercased bundle ID.
+    static func floatModes() -> [String: FloatMode] {
+        (UserDefaults.standard.dictionary(forKey: floatModesKey) as? [String: String] ?? [:]).compactMapValues(FloatMode.init(rawValue:))
+    }
+
+    static func setFloatMode(_ mode: FloatMode?, for bundleID: String) {
+        var modes = floatModes()
+        modes[bundleID.lowercased()] = mode
+        UserDefaults.standard.set(modes.mapValues(\.rawValue), forKey: floatModesKey)
+    }
+
     // MARK: Ask for a new window when the app has none (default off)
 
     static func isAutoRequestNewWindowEnabled(for bundleID: String) -> Bool {

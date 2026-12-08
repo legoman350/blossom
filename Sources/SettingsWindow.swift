@@ -105,9 +105,9 @@ final class SettingsWindowController: NSWindowController {
         self.onChange = onChange
         // Resizable: the Hotkeys tab outgrows any fixed height as actions are added. Every
         // tab scrolls, so a short window still reaches everything.
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 640, height: 560),
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 760, height: 560),
                               styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
-        window.contentMinSize = NSSize(width: 640, height: 320)
+        window.contentMinSize = NSSize(width: 760, height: 320)
         window.title = "Blossom Settings"
         window.isReleasedWhenClosed = false
         super.init(window: window)
@@ -334,7 +334,7 @@ final class SettingsWindowController: NSWindowController {
             [label("Layout:"), stylePopup],
             [NSGridCell.emptyContentView, Self.helpLabel("Grid fits windows to a near-square grid. Master + Stack gives the frontmost window 60%. Columns puts everything in one row. Smart Columns makes 2 columns (3 on an ultrawide screen), then splits them into top and bottom. Settle keeps each window close to where it is and tidies up; press again after a change to settle again.")],
             [label("Floating windows:"), floatPopup],
-            [NSGridCell.emptyContentView, Self.helpLabel("Floating apps are never tiled. “Tile Around Them” keeps other windows out of their way.")],
+            [NSGridCell.emptyContentView, Self.helpLabel("“Tile Around Them” keeps other windows out of floating apps' way. Each app can have its own choice: see Floating Apps, or its menu bar icon's menu.")],
             [label("Gap between windows:"), gapRow],
             [NSGridCell.emptyContentView, Self.helpLabel("Also used for snapping. Changing it while tiled re-tiles straight away.")],
             [label("Shared edges:"), sharedEdgePopup],
@@ -354,7 +354,7 @@ final class SettingsWindowController: NSWindowController {
             return page(intro: intro, grid: grid([[Self.helpLabel("No floating apps yet.")]]), footer: nil)
         }
 
-        var rows: [[NSView]] = [[NSGridCell.emptyContentView, boldLabel("Auto-tuck"), boldLabel("If it has no window")]]
+        var rows: [[NSView]] = [[NSGridCell.emptyContentView, boldLabel("Auto-tuck"), boldLabel("When tiling"), boldLabel("If it has no window")]]
         for app in apps {
             let icon = NSImageView(image: app.icon ?? NSImage())
             icon.imageScaling = .scaleProportionallyUpOrDown
@@ -370,10 +370,17 @@ final class SettingsWindowController: NSWindowController {
             popup.target = self
             popup.action = #selector(autoTuckChanged(_:))
 
+            let tiling = NSPopUpButton()
+            tiling.addItems(withTitles: ["Default"] + FloatMode.allCases.map(\.title))
+            tiling.selectItem(at: TuckSettings.floatMode(for: app.id).flatMap { FloatMode.allCases.firstIndex(of: $0) }.map { $0 + 1 } ?? 0)
+            tiling.identifier = NSUserInterfaceItemIdentifier(app.id)
+            tiling.target = self
+            tiling.action = #selector(appFloatModeChanged(_:))
+
             let newWindow = NSButton(checkboxWithTitle: "Open a new one", target: self, action: #selector(newWindowToggled(_:)))
             newWindow.state = TuckSettings.isAutoRequestNewWindowEnabled(for: app.id) ? .on : .off
             newWindow.identifier = NSUserInterfaceItemIdentifier(app.id)
-            rows.append([name, popup, newWindow])
+            rows.append([name, popup, tiling, newWindow])
         }
         let table = grid(rows)
         table.column(at: 0).xPlacement = .leading
@@ -381,7 +388,7 @@ final class SettingsWindowController: NSWindowController {
         for index in 0..<table.numberOfRows { table.row(at: index).yPlacement = .center }
 
         return page(intro: intro + " Each app's menu bar icon menu has the same options.", grid: table,
-                    footer: Self.helpLabel("“When switching Spaces” hides the app when you change desktops, unless it's the app you're using."))
+                    footer: Self.helpLabel("“When switching Spaces” hides the app when you change desktops, unless it's the app you're using. “Default” follows Floating windows on the Tiling tab."))
     }
 
     private func buildGeneralPage() -> NSView {
@@ -600,6 +607,11 @@ final class SettingsWindowController: NSWindowController {
         let modes = TuckSettings.AutoTuckMode.allCases
         guard let id = sender.identifier?.rawValue, modes.indices.contains(sender.indexOfSelectedItem) else { return }
         TuckSettings.setAutoTuckMode(modes[sender.indexOfSelectedItem], for: id)
+    }
+
+    @objc private func appFloatModeChanged(_ sender: NSPopUpButton) {
+        guard let id = sender.identifier?.rawValue, sender.indexOfSelectedItem >= 0 else { return }
+        tiler.setFloatMode(sender.indexOfSelectedItem == 0 ? nil : FloatMode.allCases[sender.indexOfSelectedItem - 1], for: id)
     }
 
     @objc private func newWindowToggled(_ sender: NSButton) {
