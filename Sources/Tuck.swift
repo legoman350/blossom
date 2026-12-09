@@ -90,10 +90,21 @@ final class TuckController: NSObject {
         for bundleID in wanted where entries[bundleID] == nil {
             entries[bundleID] = TrayEntry(bundleID: bundleID, controller: self)
         }
+        let grouped = TuckSettings.groupMenuBarIcons
         for entry in entries.values {
+            entry.setSeparate(!grouped)
             entry.refreshAppearance()
         }
+        // By name, so icons keep their places as apps come and go.
+        let sorted = entries.values.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        onGroupChange?(grouped ? sorted.map { $0.icon() } : [])
     }
+
+    /// The icons to draw in Blossom's own menu bar item, after every sync. Empty when grouping
+    /// is off.
+    var onGroupChange: (([MenuBarGroupView.Icon]) -> Void)?
+
+    func menu(for bundleID: String) -> NSMenu? { entries[bundleID].map(buildMenu) }
 
     private func syncSoon(after delay: TimeInterval) {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.sync() }

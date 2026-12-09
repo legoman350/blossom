@@ -178,7 +178,9 @@ Tiling → Shared edges chooses which borders get a handle: Both (default), Hori
 ### Setup
 
 1. Right-click an app's Dock icon → **Options** → **Assign To** → **All Desktops**.
-2. Its icon appears in your menu bar within ~3 seconds.
+2. Its icon appears in your menu bar within ~3 seconds, in one group with Blossom's icon.
+   ⌘-drag moves the whole group. For separate icons, or if the group doesn't fit beside a
+   notch, turn off *Group menu bar icons* in Settings → Floating Apps.
 
 You can also tick any running app under **Floating Apps** in Blossom's menu. To stop managing
 an app, set its Dock assignment back to **None**, or untick it.

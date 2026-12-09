@@ -78,7 +78,8 @@ Sources/
   LayoutEngine.swift     PURE functions. No AppKit. Frames in, frames out.
   Tiler.swift            Applies layouts, owns the snapshot and the toggle state machine
   Tuck.swift             TuckController: tray sync, hide/show, auto-tuck, per-app menu
-  TrayEntry.swift        One menu bar icon per floating app
+  TrayEntry.swift        One floating app's icon (its own menu bar item only when not grouped)
+  MenuBarGroup.swift     Blossom's menu bar item: plain icon, or a group with the floating apps
   TuckWindows.swift      Visible / minimized checks, reopen, "new window" request
   TuckSettings.swift     Per-app auto-tuck mode and new-window setting (UserDefaults)
   SpacesPrefs.swift      Reads Dock "All Desktops" bindings; manual app list fallback
@@ -178,8 +179,15 @@ app freezes the whole tiling operation.
   unique ID and ignores presses that aren't its own. Removing that check makes ⌃⌥H tile too.
 - **Tuck hides per app, not per window.** `hide()` takes everything the app has open.
 - **Finder resists `hide()`** and behaves oddly as a floating app.
-- **Menu bar space is finite.** On notched MacBooks, icons that overflow past the notch
-  don't render at all. Three or four floating apps is a comfortable ceiling.
+- **Menu bar items can't be kept adjacent** through public API, so Blossom and the floating apps
+  share one item (Settings → Floating Apps can split them). The group view only draws; the
+  button gets the clicks, so ⌘-drag still works. With `statusItem.menu` set the button never
+  reports clicks, so the grouped form opens the menu itself. Find the clicked icon from
+  `NSEvent.mouseLocation` and the button's screen frame, never the event's `locationInWindow`,
+  which isn't reliable for menu bar items (seen on macOS 27.2).
+- **Menu bar space is finite.** On notched MacBooks, items that overflow past the notch don't
+  render at all; a group that doesn't fit disappears whole, Blossom's icon included. Three or
+  four floating apps is a comfortable ceiling.
 - A tucked app stays in the Dock, ⌘-Tab and Mission Control. Removing it from those
   needs private APIs.
 - **Carbon hotkeys report presses, never the release of a modifier.** The window switcher

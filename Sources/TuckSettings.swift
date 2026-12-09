@@ -61,6 +61,13 @@ enum TuckSettings {
         UserDefaults.standard.set(modes, forKey: modesKey)
     }
 
+    // MARK: One menu bar item for Blossom and all floating apps (default on)
+
+    static var groupMenuBarIcons: Bool {
+        get { UserDefaults.standard.object(forKey: "groupMenuBarIcons") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "groupMenuBarIcons") }
+    }
+
     // MARK: How tiling treats the app (default: the Floating windows setting)
 
     private static let floatModesKey = "appFloatModes"  // [lowercased bundleID: FloatMode]

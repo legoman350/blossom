@@ -9,7 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         self?.hotkeys.shortcut(for: .switchWindows)?.modifiers ?? HotkeyAction.switchWindows.defaultShortcut?.modifiers ?? 0
     }
     private var settings: SettingsWindowController?
-    private var statusItem: NSStatusItem!
+    private var menuBar: MenuBarController!
 
     // Shortcuts are drawn into the titles, not set as key equivalents: a global hotkey
     // pressed while the menu is open would otherwise fire twice.
@@ -24,9 +24,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let hotkeyWarningItem = NSMenuItem(title: "", action: #selector(openSettings), keyEquivalent: "")
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        statusItem.button?.image = MenuBarIcon.make()  // the app icon's blossom, as a template
-
         // Menu, top to bottom: tiling, Tuck, problems (only when there are any), app.
         let menu = NSMenu()
         menu.delegate = self
@@ -51,7 +48,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settingsItem.target = self
         menu.addItem(settingsItem)
         menu.addItem(NSMenuItem(title: "Quit Blossom", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
-        statusItem.menu = menu
+        menuBar = MenuBarController(menu: menu)
+        menuBar.onAppClick = { [weak self] in self?.tuck.toggle(bundleID: $0) }
+        menuBar.appMenu = { [weak self] in self?.tuck.menu(for: $0) }
+        tuck.onGroupChange = { [weak self] in self?.menuBar.show($0) }
         linkedResize.start()  // dragging a shared edge resizes both windows
 
         hotkeys.setHandler(for: .tile) { [weak self] in self?.tiler.toggle() }
@@ -244,7 +244,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func openSettings() {
         if settings == nil {
-            settings = SettingsWindowController(hotkeys: hotkeys, tiler: tiler, linkedResize: linkedResize) { [weak self] in self?.refreshMenu() }
+            settings = SettingsWindowController(hotkeys: hotkeys, tiler: tiler, linkedResize: linkedResize) { [weak self] in
+                self?.refreshMenu()
+                self?.tuck.sync()  // grouping may have changed
+            }
         }
         settings?.show()
     }

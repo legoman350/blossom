@@ -12,6 +12,7 @@
 		4DD1A87F1B5083FAD9FEC092 /* LayoutEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4EE694338EC4E6A3B59DADC /* LayoutEngine.swift */; };
 		4219D67AC34810C8BBC44F5F /* LinkedResize.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFD4CD1F0D54D2A4BB59299F /* LinkedResize.swift */; };
 		8D076AA256C3E70B1526D1BA /* LoginItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70B2F5B77CB71773CF88C383 /* LoginItem.swift */; };
+		870D594E9861D44226064310 /* MenuBarGroup.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAE6AA0214C7949D4F44E776 /* MenuBarGroup.swift */; };
 		05369F98DF6F792CE288A3A3 /* MenuBarIcon.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D1CDDF60E8BF40AD39E82F4 /* MenuBarIcon.swift */; };
 		25B5F70A65864EB84BA2D4BA /* MinSizeCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = B74C97751B7055FDE2131EAD /* MinSizeCache.swift */; };
 		56D75FC13DEA156DAA482F3F /* Permissions.swift in Sources */ = {isa = PBXBuildFile; fileRef = AADD0407C75D6C8029E5BB01 /* Permissions.swift */; };
@@ -55,6 +56,7 @@
 		C4EE694338EC4E6A3B59DADC /* LayoutEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutEngine.swift; sourceTree = "<group>"; };
 		DFD4CD1F0D54D2A4BB59299F /* LinkedResize.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkedResize.swift; sourceTree = "<group>"; };
 		70B2F5B77CB71773CF88C383 /* LoginItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginItem.swift; sourceTree = "<group>"; };
+		AAE6AA0214C7949D4F44E776 /* MenuBarGroup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarGroup.swift; sourceTree = "<group>"; };
 		9D1CDDF60E8BF40AD39E82F4 /* MenuBarIcon.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarIcon.swift; sourceTree = "<group>"; };
 		B74C97751B7055FDE2131EAD /* MinSizeCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MinSizeCache.swift; sourceTree = "<group>"; };
 		AADD0407C75D6C8029E5BB01 /* Permissions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Permissions.swift; sourceTree = "<group>"; };
@@ -126,6 +128,7 @@
 				C4EE694338EC4E6A3B59DADC /* LayoutEngine.swift */,
 				DFD4CD1F0D54D2A4BB59299F /* LinkedResize.swift */,
 				70B2F5B77CB71773CF88C383 /* LoginItem.swift */,
+				AAE6AA0214C7949D4F44E776 /* MenuBarGroup.swift */,
 				9D1CDDF60E8BF40AD39E82F4 /* MenuBarIcon.swift */,
 				B74C97751B7055FDE2131EAD /* MinSizeCache.swift */,
 				AADD0407C75D6C8029E5BB01 /* Permissions.swift */,
@@ -241,6 +244,7 @@
 				4DD1A87F1B5083FAD9FEC092 /* LayoutEngine.swift in Sources */,
 				4219D67AC34810C8BBC44F5F /* LinkedResize.swift in Sources */,
 				8D076AA256C3E70B1526D1BA /* LoginItem.swift in Sources */,
+				870D594E9861D44226064310 /* MenuBarGroup.swift in Sources */,
 				05369F98DF6F792CE288A3A3 /* MenuBarIcon.swift in Sources */,
 				25B5F70A65864EB84BA2D4BA /* MinSizeCache.swift in Sources */,
 				56D75FC13DEA156DAA482F3F /* Permissions.swift in Sources */,

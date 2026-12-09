@@ -89,6 +89,7 @@ final class SettingsWindowController: NSWindowController {
     private let gapValue = NSTextField(labelWithString: "")
     private let tilingStatus = SettingsWindowController.helpLabel("")
     private let sharedEdgePopup = NSPopUpButton()
+    private let groupIconsBox = NSButton(checkboxWithTitle: "Group menu bar icons: Blossom and floating apps in one item", target: nil, action: nil)
     private let linkedResize: LinkedResize
     private let floatingAppsTab = NSTabViewItem(identifier: "floating")
     private let accessibilityLabel = NSTextField(labelWithString: "")
@@ -348,10 +349,13 @@ final class SettingsWindowController: NSWindowController {
     /// Every floating app, running or not, with its own auto-tuck setting. These used to
     /// live only in each app's menu bar icon menu, which only exists while the app runs.
     private func buildFloatingAppsPage() -> NSView {
+        groupIconsBox.target = self
+        groupIconsBox.action = #selector(groupIconsToggled)
+        groupIconsBox.state = TuckSettings.groupMenuBarIcons ? .on : .off
         let apps = Self.floatingApps()
         let intro = "Apps assigned to All Desktops in the Dock, or ticked under Floating Apps in Blossom's menu."
         guard !apps.isEmpty else {
-            return page(intro: intro, grid: grid([[Self.helpLabel("No floating apps yet.")]]), footer: nil)
+            return page(intro: intro, grid: grid([[Self.helpLabel("No floating apps yet.")]]), footer: groupIconsBox)
         }
 
         var rows: [[NSView]] = [[NSGridCell.emptyContentView, boldLabel("Auto-tuck"), boldLabel("When tiling"), boldLabel("If it has no window")]]
@@ -387,8 +391,11 @@ final class SettingsWindowController: NSWindowController {
         table.rowAlignment = .none
         for index in 0..<table.numberOfRows { table.row(at: index).yPlacement = .center }
 
-        return page(intro: intro + " Each app's menu bar icon menu has the same options.", grid: table,
-                    footer: Self.helpLabel("“When switching Spaces” hides the app when you change desktops, unless it's the app you're using. “Default” follows Floating windows on the Tiling tab."))
+        let footer = NSStackView(views: [groupIconsBox, Self.helpLabel("“When switching Spaces” hides the app when you change desktops, unless it's the app you're using. “Default” follows Floating windows on the Tiling tab.")])
+        footer.orientation = .vertical
+        footer.alignment = .leading
+        footer.spacing = 6
+        return page(intro: intro + " Each app's menu bar icon menu has the same options.", grid: table, footer: footer)
     }
 
     private func buildGeneralPage() -> NSView {
@@ -607,6 +614,11 @@ final class SettingsWindowController: NSWindowController {
         let modes = TuckSettings.AutoTuckMode.allCases
         guard let id = sender.identifier?.rawValue, modes.indices.contains(sender.indexOfSelectedItem) else { return }
         TuckSettings.setAutoTuckMode(modes[sender.indexOfSelectedItem], for: id)
+    }
+
+    @objc private func groupIconsToggled() {
+        TuckSettings.groupMenuBarIcons = groupIconsBox.state == .on
+        onChange()
     }
 
     @objc private func appFloatModeChanged(_ sender: NSPopUpButton) {
