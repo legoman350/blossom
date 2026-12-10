@@ -119,17 +119,39 @@ enum AX {
     }
 
     /// The focused window of the frontmost app, if any.
+    ///
+    /// Asked several ways, because some apps (Electron ones such as Claude, seen on macOS
+    /// 27.2) answer `kAXWindows` but not the system-wide focused application or their
+    /// focused window, so snapping beeped on them while tiling worked:
+    ///   1. the system-wide focused app's focused window (the usual answer);
+    ///   2. the frontmost app's focused window, then its main window;
+    ///   3. the frontmost app's frontmost on-screen window from the CGWindowList, paired
+    ///      with its AX element the same way tiling does.
     static func focusedWindow() -> AXUIElement? {
         let system = AXUIElementCreateSystemWide()
         AXUIElementSetMessagingTimeout(system, messagingTimeout)
-        var app: CFTypeRef?, window: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(system, kAXFocusedApplicationAttribute as CFString, &app) == .success,
-              let app, CFGetTypeID(app) == AXUIElementGetTypeID() else { return nil }
-        let appElement = app as! AXUIElement
-        AXUIElementSetMessagingTimeout(appElement, messagingTimeout)
-        guard AXUIElementCopyAttributeValue(appElement, kAXFocusedWindowAttribute as CFString, &window) == .success,
-              let window, CFGetTypeID(window) == AXUIElementGetTypeID() else { return nil }
-        return (window as! AXUIElement)
+        var app: CFTypeRef?
+        if AXUIElementCopyAttributeValue(system, kAXFocusedApplicationAttribute as CFString, &app) == .success,
+           let app, CFGetTypeID(app) == AXUIElementGetTypeID(),
+           let window = element(app as! AXUIElement, kAXFocusedWindowAttribute), frame(of: window) != nil {
+            return window
+        }
+        guard let front = NSWorkspace.shared.frontmostApplication, front.processIdentifier != getpid() else { return nil }
+        let pid = front.processIdentifier
+        let appElement = AXUIElementCreateApplication(pid)
+        for attribute in [kAXFocusedWindowAttribute, kAXMainWindowAttribute] {
+            if let window = element(appElement, attribute), frame(of: window) != nil { return window }
+        }
+        return WindowEnumerator.tileableWindows(includeUnmovable: true).first { $0.pid == pid }?.element
+    }
+
+    /// An attribute whose value is another element, such as a window.
+    private static func element(_ parent: AXUIElement, _ attribute: String) -> AXUIElement? {
+        AXUIElementSetMessagingTimeout(parent, messagingTimeout)
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(parent, attribute as CFString, &value) == .success,
+              let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+        return (value as! AXUIElement)
     }
 
     static func isFullScreen(_ element: AXUIElement) -> Bool {
